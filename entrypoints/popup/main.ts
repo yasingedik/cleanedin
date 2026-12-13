@@ -1,10 +1,12 @@
 import { createWebExtension, pageStorage } from '../../src/platform/webextension';
 import { startPopup } from '../../src/popup';
+import { createSettingsClient } from '../../src/settings/commands';
 import { createSettingsRepository } from '../../src/settings/repository';
 
 async function main(): Promise<void> {
   const platform = createWebExtension();
-  await startPopup(createSettingsRepository(platform.storage), pageStorage);
+  const client = createSettingsClient(createSettingsRepository(platform.storage), platform.messaging);
+  await startPopup(client, pageStorage);
 }
 
 void main().catch((error) => {

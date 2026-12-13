@@ -116,7 +116,8 @@ The lint step restricts extension API access to entrypoints and the WXT
 adapter. `npx vitest run tests/unit/platform` exercises storage, messaging,
 lifecycle and popup failures using an explicitly injected test browser.
 `npx vitest run tests/unit/settings` covers migration, import/export,
-startup watches and panel persistence. Both suites also run under `npm test`. They do not validate an installed
+startup watches, panel persistence and concurrent settings commands. The
+installed Chromium suite exercises two UIs and a stopped worker. Both unit suites also run under `npm test`. They do not validate an installed
 Firefox or Safari extension.
 
 When a later issue changes build entrypoints or test commands, update the profile,

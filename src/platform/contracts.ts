@@ -21,9 +21,10 @@ export interface PageStorage {
 }
 
 // Payload validation belongs to the consumer. Only claim messages we handle.
+export type MessageSender = { id?: string; url?: string };
 export type MessageHandler = (
   message: unknown,
-  sender: { id?: string; url?: string }
+  sender: MessageSender
 ) => Promise<unknown> | undefined;
 
 export interface Messaging {
@@ -34,6 +35,7 @@ export interface Messaging {
 export interface ExtensionPlatform {
   readonly storage: ExtensionStorage;
   readonly messaging: Messaging;
+  isExtensionPage(sender: MessageSender, path: string): boolean;
   assetUrl(path: string): string;
   onInstalled(listener: () => void): Dispose;
 }

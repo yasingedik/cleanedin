@@ -73,8 +73,8 @@ it('retains legacy values after interrupted migration and retries safely', async
 it('rejects malformed imports before writes, preserves partial settings, and round trips exports', async () => {
   const client = repository();
   await client.initializeStorageDefaults();
-  await client.updateSyncSettings({ enabled: false });
-  await client.updateLocalSettings({ hiddenNames: ['sample person'] });
+  await client.applyPatch({ enabled: false });
+  await client.applyPatch({ hiddenNames: ['sample person'] });
   const before = await client.getSettings();
   const invalid = ['null', '[]', '{}', '{', '{"unknown":true}', '{"enabled":"false"}',
     '{"selectedCategories":["garbage"]}', '{"mode":"hide_selected"}', '{"connectionLevels":["invalid"]}',
@@ -89,7 +89,7 @@ it('rejects malformed imports before writes, preserves partial settings, and rou
   const snapshot = await client.getSettings();
   expect(snapshot).toMatchObject({ enabled: false, hiddenNames: ['sample person'], excludeKeywords: ['example'] });
   const exported = await client.exportSettings();
-  await client.updateSyncSettings({ enabled: true });
+  await client.applyPatch({ enabled: true });
   await client.importSettings(exported);
   expect(await repository().getSettings()).toEqual(snapshot);
   expect(await fakeBrowser.storage.sync.get()).not.toHaveProperty('hiddenNames');

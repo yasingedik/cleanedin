@@ -3,7 +3,7 @@ import type { Dispose, ExtensionPlatform, PageStorage, StorageArea } from './con
 
 type Api = {
   storage?: Partial<Pick<typeof Browser.storage, 'local' | 'sync' | 'onChanged'>>;
-  runtime?: Partial<Pick<typeof Browser.runtime, 'getURL' | 'sendMessage' | 'onMessage' | 'onInstalled'>>;
+  runtime?: Partial<Pick<typeof Browser.runtime, 'id' | 'getURL' | 'sendMessage' | 'onMessage' | 'onInstalled'>>;
 };
 
 function unavailable(name: string): never {
@@ -67,6 +67,9 @@ export function createWebExtension(api: Api = browser): ExtensionPlatform {
           if (area === 'local' || (area === 'sync' && sync)) listener(changes, area);
         });
       }
+    },
+    isExtensionPage(sender, path) {
+      return Boolean(runtime?.id && runtime.getURL && sender.id === runtime.id && sender.url === runtime.getURL(path));
     },
     assetUrl(path) {
       if (!runtime?.getURL) unavailable('runtime.getURL');

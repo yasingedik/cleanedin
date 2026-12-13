@@ -109,9 +109,9 @@ Release steps are documented in `docs/release-checklist.md`.
 - `entrypoints/`: WXT content script, service worker and popup document
 - `wxt.config.ts` and `manifest.json`: MV3 build settings and shared extension metadata
 - `src/content/`: root detection, extraction, classifier, decision engine, rendering
-- `src/popup/`: popup UI + settings persistence
+- `src/popup/`: popup UI and field edits
 - `src/platform/`: extension API contracts and WXT implementation
-- `src/settings/`: schema, migrations, import/export, storage and panel preferences
+- `src/settings/`: schema, migrations, import/export, serialized updates, storage and panel preferences
 - `src/shared/`: shared types and compatibility exports
 - `tests/`: unit, fixtures, e2e, and security tests
 - `docs/`: operational documentation
