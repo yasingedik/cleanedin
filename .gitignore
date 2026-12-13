@@ -1,5 +1,7 @@
 node_modules/
 dist/
+.wxt/
+.output/
 playwright-report/
 test-results/
 .ai/

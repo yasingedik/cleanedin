@@ -30,7 +30,7 @@ function uniqueEntries(values: string[]): string[] {
   return [...new Set(values)];
 }
 
-function buildTestExtensionDir(): {
+function buildTestExtensionDir(allowLocalhost: boolean): {
   extensionPath: string;
   userDataDir: string;
   popupPath: string;
@@ -49,20 +49,22 @@ function buildTestExtensionDir(): {
   const manifestPath = resolve(extensionPath, 'manifest.json');
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Manifest;
 
-  const testMatches = ['http://*/*', 'https://*/*'];
-  manifest.host_permissions = uniqueEntries([...(manifest.host_permissions ?? []), ...testMatches]);
+  if (allowLocalhost) {
+    const testMatches = ['http://127.0.0.1/*'];
+    manifest.host_permissions = uniqueEntries([...(manifest.host_permissions ?? []), ...testMatches]);
 
-  manifest.content_scripts = (manifest.content_scripts ?? []).map((script) => ({
-    ...script,
-    matches: uniqueEntries([...(script.matches ?? []), ...testMatches])
-  }));
+    manifest.content_scripts = (manifest.content_scripts ?? []).map((script) => ({
+      ...script,
+      matches: uniqueEntries([...(script.matches ?? []), ...testMatches])
+    }));
 
-  manifest.web_accessible_resources = (manifest.web_accessible_resources ?? []).map((resource) => ({
-    ...resource,
-    matches: uniqueEntries([...(resource.matches ?? []), ...testMatches])
-  }));
+    manifest.web_accessible_resources = (manifest.web_accessible_resources ?? []).map((resource) => ({
+      ...resource,
+      matches: uniqueEntries([...(resource.matches ?? []), ...testMatches])
+    }));
 
-  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+    writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+  }
   const popupPath = (manifest.action?.default_popup ?? 'popup.html').replace(/^\/+/, '');
 
   return {
@@ -76,8 +78,8 @@ function buildTestExtensionDir(): {
   };
 }
 
-export async function launchExtensionSession(): Promise<ExtensionSession> {
-  const { extensionPath, userDataDir, popupPath, cleanup } = buildTestExtensionDir();
+export async function launchExtensionSession({ allowLocalhost = true } = {}): Promise<ExtensionSession> {
+  const { extensionPath, userDataDir, popupPath, cleanup } = buildTestExtensionDir(allowLocalhost);
 
   const context = await chromium.launchPersistentContext(userDataDir, {
     headless: false,

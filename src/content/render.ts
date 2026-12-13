@@ -1,7 +1,5 @@
-import contentStyles from './styles.css?inline';
 import type { FilterSettings, PostDecision, PostFeatures } from '../shared/types';
 
-const STYLE_ID = 'cleanedin-content-styles';
 const HIDDEN_CLASS = 'cleanedin-hidden';
 const BADGE_CLASS = 'cleanedin-badge';
 const BADGE_FOR_ATTR = 'data-cleanedin-badge-for';
@@ -902,7 +900,7 @@ function getFloatingPanelRoot(): HTMLElement {
 
   const iframe = document.createElement('iframe');
   iframe.className = 'cleanedin-floating-options__frame';
-  iframe.src = chrome.runtime.getURL('src/popup/index.html');
+  iframe.src = chrome.runtime.getURL('popup.html');
   iframe.title = 'CleanedIn options';
   iframe.scrolling = 'no';
 
@@ -964,17 +962,6 @@ const DECISION_REASON_LABELS = {
   profile_type_match: 'profile type',
   age_exceeded: 'age limit'
 } as const;
-
-function ensureStyleInjection(): void {
-  if (document.getElementById(STYLE_ID)) {
-    return;
-  }
-
-  const styleEl = document.createElement('style');
-  styleEl.id = STYLE_ID;
-  styleEl.textContent = contentStyles;
-  document.head.appendChild(styleEl);
-}
 
 function formatActorName(raw: string | null): string | null {
   if (!raw) {
@@ -1248,7 +1235,6 @@ export function clearAllHiddenBadges(): void {
 }
 
 export function ensureFloatingOptionsPanel(): void {
-  ensureStyleInjection();
   const existing = document.getElementById(FLOATING_PANEL_ID);
   const panel = existing instanceof HTMLElement ? existing : getFloatingPanelRoot();
   setupFloatingPanelInteractions(panel);
@@ -1276,8 +1262,6 @@ export function removeFloatingOptionsPanel(): void {
 }
 
 export function applyPostRendering(post: PostFeatures, decision: PostDecision, settings: FilterSettings): void {
-  ensureStyleInjection();
-
   if (!post.root.isConnected) {
     temporaryRevealPostIds.delete(post.postId);
     removeBadgesByPostId(post.postId);

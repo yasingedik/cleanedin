@@ -6,7 +6,7 @@ export default [
     ignores: ['dist/**', 'node_modules/**']
   },
   {
-    files: ['src/**/*.{ts,tsx}', 'tests/**/*.{ts,tsx}'],
+    files: ['wxt.config.ts', 'entrypoints/**/*.ts', 'src/**/*.{ts,tsx}', 'tests/**/*.{ts,tsx}'],
     languageOptions: {
       parser: tsParser,
       parserOptions: {

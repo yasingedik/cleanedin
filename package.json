@@ -29,14 +29,15 @@
     "ai:doctor": "node scripts/ai-harness.mjs doctor",
     "ai:check": "node scripts/ai-harness.mjs check",
     "test:harness": "node --test scripts/ai-harness.test.mjs",
-    "build": "vite build",
-    "dev": "vite build --watch",
-    "lint": "eslint \"src/**/*.{ts,tsx}\" \"tests/**/*.{ts,tsx}\"",
+    "build": "node scripts/build.mjs",
+    "dev": "wxt -b chrome --mv3",
+    "lint": "eslint wxt.config.ts \"entrypoints/**/*.ts\" \"src/**/*.{ts,tsx}\" \"tests/**/*.{ts,tsx}\"",
     "typecheck": "tsc --noEmit",
     "test": "vitest run tests/unit",
     "test:fixtures": "vitest run tests/fixtures",
     "test:security": "vitest run tests/security",
     "test:baseline": "vitest run tests/performance --maxWorkers=1",
+    "test:build": "node --test scripts/extension-build.test.mjs",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium",
     "version": "node scripts/sync-manifest-version.mjs && git add manifest.json",
@@ -58,6 +59,7 @@
     "prettier": "^3.8.3",
     "typescript": "^6.0.3",
     "vite": "^8.0.16",
-    "vitest": "^5.0.0"
+    "vitest": "^5.0.0",
+    "wxt": "^0.21.5"
   }
 }

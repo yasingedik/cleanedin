@@ -25,12 +25,12 @@ from the target design; planned modules and browser support do not exist yet.
 
 | Current area | Entry points |
 | --- | --- |
-| Startup and background | `manifest.json`, `src/content/loader.ts`, `src/background/index.ts` |
+| Startup and background | `manifest.json` (metadata), `entrypoints/content.ts`, `entrypoints/background.ts`, `entrypoints/popup.html` |
 | Feed lifecycle and discovery | `src/content/index.ts`, `feed-root.ts`, `observer.ts`, `post-id.ts` |
 | Extraction, rules and decisions | `src/content/extractor.ts`, `classifier.ts`, `rules/`, `decision.ts` |
 | Effects and settings controls | `src/content/render.ts`, `src/popup/` |
 | Preferences and migrations | `src/shared/schema.ts`, `storage.ts`, `types.ts` |
-| Tests and builds | `tests/`, `vite.config.ts`, `vitest.config.ts`, `playwright.config.ts` |
+| Tests and builds | `tests/`, `wxt.config.ts`, `scripts/build.mjs`, `vitest.config.ts`, `playwright.config.ts` |
 
 ## Architecture and behavior
 
@@ -55,7 +55,7 @@ Use Node 24 (`.nvmrc`) and `npm ci`. See `docs/ai/README.md` for browser setup.
 
 - `npm run ai:check -- --docs`: harness self-tests and working-diff whitespace.
   Use for documentation-only edits; this does not validate extension behavior.
-- `npm run ai:check`: harness checks, lint, types, unit, fixture, security and build.
+- `npm run ai:check`: harness checks, lint, types, unit, fixtures, security, WXT build and generated artifact checks.
 - `npm run ai:check -- --full`: all of the above, component performance baseline, production dependency audit and
   installed Chromium extension E2E. CI runs this profile under Xvfb.
 

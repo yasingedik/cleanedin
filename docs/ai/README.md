@@ -37,14 +37,16 @@ and may require permission to install OS libraries. In a restricted environment,
 run the available checks and report the browser blocker; do not replace extension
 tests with ordinary webpage tests or mark them passed. The existing test helper
 uses a temporary extension/profile and synthetic local pages, and widens host
-matches only in that temporary test copy. It never needs a LinkedIn login.
+matches only for loopback fixtures in that temporary test copy. The startup
+test uses the unmodified manifest with intercepted LinkedIn URLs serving
+synthetic HTML. Neither path needs a LinkedIn login.
 
 ## Validation profiles
 
 | Command | Checks, in execution order | Use |
 | --- | --- | --- |
 | `npm run ai:check -- --docs` | Doctor, harness self-tests, working-diff whitespace | Documentation-only work |
-| `npm run ai:check` | Docs profile, lint, typecheck, unit, fixtures, security, build | Runtime/tooling changes and local iteration |
+| `npm run ai:check` | Docs profile, lint, typecheck, unit, fixtures, security, WXT build, generated extension checks | Runtime/tooling changes and local iteration |
 | `npm run ai:check -- --full` | Quick profile, component performance baseline, production dependency audit, installed Chromium E2E | CI and browser acceptance evidence |
 
 All profiles fail on the first failed check and record remaining checks as skipped.
@@ -107,7 +109,10 @@ AGENTS.md. Instructions guide agents but are not access controls.
 
 The harness runs the previously omitted security suite. Issue #20 adds
 [characterization and performance evidence](../baselines/issue20/README.md).
-Module import enforcement, WXT manifests, browser API contracts and
+`npm run build` writes the Chromium MV3 extension to `dist/` and
+`npm run test:build` checks the manifest, static injection and popup resources
+before installed tests. Other target builds stay under `.output/`.
+Module import enforcement, browser API contracts and
 Firefox/Safari/device coverage arrive in their planned issues. A green harness
 today does not mean those capabilities exist.
 

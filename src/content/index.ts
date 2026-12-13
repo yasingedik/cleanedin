@@ -24,15 +24,6 @@ import { getSettings, subscribeToStorageChanges } from '../shared/storage';
 import type { FilterSettings } from '../shared/types';
 import type { PostTarget } from './feed-root';
 
-try {
-  document.documentElement?.setAttribute('data-cleanedin-content-boot', '1');
-  window.__cleanedin_content_boot = true;
-} catch {
-  // Ignore marker failures and continue.
-}
-
-console.log('[cleanedin] content boot', window.location.pathname);
-
 const trackedRoots = new Set<HTMLElement>();
 let observedPostsCount = 0;
 let useBodyRootFallback = false;
@@ -423,6 +414,9 @@ function bindObserverWhenFeedRootReady(): void {
 async function refreshSettingsAndReevaluate(): Promise<void> {
   try {
     activeSettings = await getSettings();
+    if (!isSupportedFeedPath()) {
+      return;
+    }
     debugLog('settings-updated', activeSettings);
 
     syncFloatingOptionsPanelVisibility();
@@ -514,26 +508,37 @@ async function boot(): Promise<void> {
   });
 }
 
-void boot();
-
-window.addEventListener('pageshow', () => {
-  if (!isSupportedFeedPath()) {
-    return;
+export function startContent(): void {
+  try {
+    document.documentElement?.setAttribute('data-cleanedin-content-boot', '1');
+    window.__cleanedin_content_boot = true;
+  } catch {
+    // Ignore marker failures and continue.
   }
 
-  if (observedPostsCount > 0 && document.getElementById('cleanedin-floating-options')) {
-    return;
-  }
+  console.log('[cleanedin] content boot', window.location.pathname);
 
-  void queueActivation(true);
-});
+  void boot();
 
-window.addEventListener('beforeunload', () => {
-  observer?.stop();
-  stopRouteWatcher?.();
-  stopStorageWatcher?.();
-  stopWaitingForFeedRoot();
-  clearNoPostsFallbackTimer();
-  clearBodyFallbackSeedTimer();
-  clearStartupSettingsSyncTimer();
-});
+  window.addEventListener('pageshow', () => {
+    if (!isSupportedFeedPath()) {
+      return;
+    }
+
+    if (observedPostsCount > 0 && document.getElementById('cleanedin-floating-options')) {
+      return;
+    }
+
+    void queueActivation(true);
+  });
+
+  window.addEventListener('beforeunload', () => {
+    observer?.stop();
+    stopRouteWatcher?.();
+    stopStorageWatcher?.();
+    stopWaitingForFeedRoot();
+    clearNoPostsFallbackTimer();
+    clearBodyFallbackSeedTimer();
+    clearStartupSettingsSyncTimer();
+  });
+}

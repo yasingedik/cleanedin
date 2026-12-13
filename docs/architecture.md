@@ -26,18 +26,20 @@ Baseline source paths below may move as later issues are completed.
 
 ## Current execution model
 
-The manifest injects a loader on `https://www.linkedin.com/*` at
-`document_idle`. Each tab owns its filtering state. A toolbar popup and an
-extension-owned iframe in the feed share popup code but are separate documents.
-The background handles installation defaults and a fallback source-delivery
-message. Filtering reads LinkedIn's rendered DOM; it is not a network blocker.
+[WXT](../wxt.config.ts) combines [shared metadata](../manifest.json) with
+[entrypoints](../entrypoints/) to generate the MV3 manifest. The Chromium
+[production build](../scripts/build.mjs) writes to `dist/`. Each tab owns its
+filtering state. The toolbar popup and the in-feed iframe load the same
+`popup.html` in separate documents. Only this document is web-accessible to
+LinkedIn; its script and stylesheet load within the extension origin.
+The worker initializes settings on install or update. Filtering reads the
+rendered DOM; it is not a network blocker.
 
 ```mermaid
 flowchart TD
-  M["Manifest"] --> L["Content loader"]
-  L -->|"Dynamic import"| C["Content controller"]
-  L -->|"Fallback request"| B["Background worker"]
-  B -->|"Rewritten source for Blob import"| L
+  M["Generated manifest"] -->|"Static JS and CSS"| C["Content controller"]
+  M --> B["Background worker"]
+  M --> P
   P["Popup and embedded settings"] --> S["Extension storage"]
   B -->|"Install defaults"| S
   S --> C
@@ -49,10 +51,10 @@ flowchart TD
   DOM -->|"Mutations"| D
 ```
 
-1. [The loader](../src/content/loader.ts) tries a dynamic import of packaged
-   `content.js`. On failure it requests `getContentBundle`; the background
-   fetches packaged source and rewrites chunk imports for a Blob import. The
-   retry delays are 0, 250, and 1,000 milliseconds.
+1. The browser injects [one standalone content script](../entrypoints/content.ts)
+   at `document_idle` on `https://www.linkedin.com/*`, with a namespaced
+   stylesheet registered in the same manifest entry. Initial non-feed pages
+   need the controller for later same-document navigation.
 2. [The controller](../src/content/index.ts) reads sync/local preferences,
    watches routes, and activates feed discovery. Current filtering accepts
    `/` and paths starting with `/feed`; the panel requires exact `/feed/`.
@@ -72,7 +74,7 @@ flowchart TD
    settings and reevaluate posts. Route resets dispose observers, timers,
    panel/badge state, and temporary reveals.
 
-The main structural problems are runtime source loading, DOM elements in shared
+The main structural problems are DOM elements in shared
 facts, selectors inside semantic rules, direct Chrome APIs outside a platform
 boundary, and post effects mixed with panel layout. The route watcher patches
 history from an isolated content-script world, so page-world navigation needs a
@@ -145,8 +147,8 @@ API or packaging difference.
 | Defaults and migrations in `src/shared/schema.ts` | `src/settings/` |
 | Browser mechanism in `src/shared/storage.ts` | `src/platform/` |
 | Post effects, badges, settings controls and panel layout | `src/ui/` |
-| Loader/background/popup registration and construction | `entrypoints/` |
-| Vite output patching and copied manifest | `wxt.config.ts` and target metadata |
+| Content/background/popup registration and construction | `entrypoints/` |
+| Manifest generation and production build | `wxt.config.ts` and target metadata |
 
 `PostFeatures` must become two separate concepts: plain facts used for decisions,
 and DOM handles used for extraction/effects. Facts retain typed labels, evidence,

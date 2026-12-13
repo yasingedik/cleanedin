@@ -117,7 +117,8 @@ export function checkPlan(profile, npmPath) {
         'test',
         'test:fixtures',
         'test:security',
-        'build'
+        'build',
+        'test:build'
       ].map(npm)
     );
   if (profile === 'full')
