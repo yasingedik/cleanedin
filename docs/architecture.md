@@ -70,13 +70,25 @@ flowchart TD
    and returns the first hide explanation. [Rendering](../src/content/render.ts)
    changes visibility and adds a badge with a temporary reveal action.
 6. [Popup controls](../src/popup/index.ts) write preferences through
-   [storage wrappers](../src/shared/storage.ts). Change notifications reload
+   [the settings client](../src/shared/storage.ts). Change notifications reload
    settings and reevaluate posts. Route resets dispose observers, timers,
    panel/badge state, and temporary reveals.
 
-The main structural problems are DOM elements in shared
-facts, selectors inside semantic rules, direct Chrome APIs outside a platform
-boundary, and post effects mixed with panel layout. The route watcher patches
+Each entrypoint constructs a [WXT adapter](../src/platform/webextension.ts)
+and injects only the [contracts](../src/platform/contracts.ts) its consumers
+need. The adapter exposes durable local storage, optional sync, subscriptions,
+asset URLs, installation events and request/reply messaging. The popup and
+feed still write/read settings directly through the client. #24 owns validated
+messages and the background settings writer.
+
+With no sync API, common settings use their existing keys in extension local
+storage. Private lists always stay local. A failed call is an error, never
+a reason to change stores or report a successful save. A separate page storage
+port preserves section and panel preferences at their existing origins until
+the #23 migration. In-memory browser implementations are test inputs only.
+
+The main structural problems are DOM elements in shared facts, selectors
+inside semantic rules, and post effects mixed with panel layout. The route watcher patches
 history from an isolated content-script world, so page-world navigation needs a
 real reproduction and replacement in #28. Added-element observation also needs
 explicit invalidation for text/attribute changes in #29.
@@ -145,7 +157,7 @@ API or packaging difference.
 | DOM reads in rules, extractor, feed roots, identity and rail detection | `src/sites/linkedin/` |
 | `src/content/index.ts` and observer lifecycle | `src/application/` |
 | Defaults and migrations in `src/shared/schema.ts` | `src/settings/` |
-| Browser mechanism in `src/shared/storage.ts` | `src/platform/` |
+| Browser mechanisms in `src/platform/webextension.ts` | `src/platform/` |
 | Post effects, badges, settings controls and panel layout | `src/ui/` |
 | Content/background/popup registration and construction | `entrypoints/` |
 | Manifest generation and production build | `wxt.config.ts` and target metadata |
@@ -195,7 +207,9 @@ its tradeoff in #31. Shadow DOM is CSS isolation, not a security boundary.
 
 ### Boundary enforcement
 
-This issue specifies boundaries; #22 adds browser-API import enforcement, #25
+[ESLint](../eslint.config.mjs) restricts extension globals, page storage,
+WXT imports and concrete adapter imports in shared code. Entrypoints wire
+the adapter; product code depends on contracts. Issue #25
 makes the core run without DOM libraries, and #26 separates semantic tests from
 DOM fixtures. Every later PR must state which boundary changed. An exception
 requires an architecture update and a reason; folder moves alone do not satisfy

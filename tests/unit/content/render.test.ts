@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   applyPostRendering,
   clearAllHiddenBadges,
@@ -12,25 +12,15 @@ import type { CategoryActions, FilterSettings, PostDecision, PostFeatures } from
 const FLOATING_PANEL_LAYOUT_STORAGE_KEY = 'cleanedin:floating-panel-layout:v1';
 const localStorageState = new Map<string, string>();
 
-beforeEach(() => {
-  const storageMock = {
-    getItem: (key: string): string | null => localStorageState.get(key) ?? null,
-    setItem: (key: string, value: string): void => {
-      localStorageState.set(key, String(value));
-    },
-    removeItem: (key: string): void => {
-      localStorageState.delete(key);
-    },
-    clear: (): void => {
-      localStorageState.clear();
+const panelOptions = {
+  popupUrl: 'https://extension.example/popup.html',
+  preferences: {
+    getItem: (key: string) => localStorageState.get(key) ?? null,
+    setItem(key: string, value: string) {
+      localStorageState.set(key, value);
     }
-  };
-
-  Object.defineProperty(window, 'localStorage', {
-    configurable: true,
-    value: storageMock
-  });
-});
+  }
+};
 
 function createCategoryActions(action: 'show' | 'hide' = 'show'): CategoryActions {
   return ALL_CATEGORIES.reduce(
@@ -303,16 +293,6 @@ describe('floating options panel', () => {
 
 
   it('mounts as the last box inside the left rail stack', () => {
-    const originalChrome = globalThis.chrome;
-    Object.defineProperty(globalThis, 'chrome', {
-      configurable: true,
-      value: {
-        runtime: {
-          getURL: (path: string) => `chrome-extension://test/${path}`
-        }
-      }
-    });
-
     const main = document.createElement('main');
     const rightAside = document.createElement('aside');
     rightAside.className = 'scaffold-layout__aside';
@@ -337,32 +317,18 @@ describe('floating options panel', () => {
     main.append(leftSidebar, rightAside);
     document.body.appendChild(main);
 
-    ensureFloatingOptionsPanel();
+    ensureFloatingOptionsPanel(panelOptions);
 
+    expect(leftSidebar.querySelector('iframe')?.src).toBe(panelOptions.popupUrl);
     const stack = leftSidebar.querySelector('.rail-stack');
     const thirdCard = stack?.querySelector('[data-row="3"]');
     expect(thirdCard).not.toBeNull();
     expect(thirdCard?.nextElementSibling?.id).toBe('cleanedin-floating-options');
     expect(stack?.querySelector('#cleanedin-floating-options')?.getAttribute('data-mount')).toBe('rail');
     expect(rightAside.querySelector('#cleanedin-floating-options')).toBeNull();
-
-    Object.defineProperty(globalThis, 'chrome', {
-      configurable: true,
-      value: originalChrome
-    });
   });
 
   it('falls back to signal-based rail placement when scaffold classes are absent', () => {
-    const originalChrome = globalThis.chrome;
-    Object.defineProperty(globalThis, 'chrome', {
-      configurable: true,
-      value: {
-        runtime: {
-          getURL: (path: string) => `chrome-extension://test/${path}`
-        }
-      }
-    });
-
     document.body.innerHTML = `
       <main>
         <div id="layout">
@@ -389,29 +355,14 @@ describe('floating options panel', () => {
       </main>
     `;
 
-    ensureFloatingOptionsPanel();
+    ensureFloatingOptionsPanel(panelOptions);
 
     const stack = document.getElementById('left-stack');
     expect(stack?.lastElementChild?.id).toBe('cleanedin-floating-options');
     expect(stack?.querySelector('#cleanedin-floating-options')?.getAttribute('data-mount')).toBe('rail');
-
-    Object.defineProperty(globalThis, 'chrome', {
-      configurable: true,
-      value: originalChrome
-    });
   });
 
   it('mounts fixed with persisted undocked layout even when a rail mount is available', () => {
-    const originalChrome = globalThis.chrome;
-    Object.defineProperty(globalThis, 'chrome', {
-      configurable: true,
-      value: {
-        runtime: {
-          getURL: (path: string) => `chrome-extension://test/${path}`
-        }
-      }
-    });
-
     document.body.innerHTML = `
       <main>
         <div class="scaffold-layout__sidebar">
@@ -425,12 +376,12 @@ describe('floating options panel', () => {
       </main>
     `;
 
-    window.localStorage.setItem(
+    panelOptions.preferences.setItem(
       FLOATING_PANEL_LAYOUT_STORAGE_KEY,
       JSON.stringify({ undocked: true, left: 56, top: 96, width: 420, height: 500 })
     );
 
-    ensureFloatingOptionsPanel();
+    ensureFloatingOptionsPanel(panelOptions);
 
     const panel = document.getElementById('cleanedin-floating-options');
     expect(panel?.getAttribute('data-mount')).toBe('fixed');
@@ -439,24 +390,9 @@ describe('floating options panel', () => {
     expect(panel?.style.top).toBe('96px');
     expect(panel?.style.width).toBe('420px');
     expect(panel?.style.height).toBe('500px');
-
-    Object.defineProperty(globalThis, 'chrome', {
-      configurable: true,
-      value: originalChrome
-    });
   });
 
   it('undocks and persists layout when dragging from the header', () => {
-    const originalChrome = globalThis.chrome;
-    Object.defineProperty(globalThis, 'chrome', {
-      configurable: true,
-      value: {
-        runtime: {
-          getURL: (path: string) => `chrome-extension://test/${path}`
-        }
-      }
-    });
-
     document.body.innerHTML = `
       <main>
         <div class="scaffold-layout__sidebar">
@@ -470,7 +406,7 @@ describe('floating options panel', () => {
       </main>
     `;
 
-    ensureFloatingOptionsPanel();
+    ensureFloatingOptionsPanel(panelOptions);
 
     const panel = document.getElementById('cleanedin-floating-options');
     const header = panel?.querySelector<HTMLElement>('.cleanedin-floating-options__header');
@@ -481,7 +417,7 @@ describe('floating options panel', () => {
     window.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 200, clientY: 190 }));
     window.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 200, clientY: 190 }));
 
-    const persisted = JSON.parse(window.localStorage.getItem(FLOATING_PANEL_LAYOUT_STORAGE_KEY) ?? '{}') as {
+    const persisted = JSON.parse(panelOptions.preferences.getItem(FLOATING_PANEL_LAYOUT_STORAGE_KEY) ?? '{}') as {
       undocked?: boolean;
       left?: number;
       top?: number;
@@ -492,24 +428,9 @@ describe('floating options panel', () => {
     expect(persisted.undocked).toBe(true);
     expect(typeof persisted.left).toBe('number');
     expect(typeof persisted.top).toBe('number');
-
-    Object.defineProperty(globalThis, 'chrome', {
-      configurable: true,
-      value: originalChrome
-    });
   });
 
   it('undocks and persists size when resizing from the corner handle', () => {
-    const originalChrome = globalThis.chrome;
-    Object.defineProperty(globalThis, 'chrome', {
-      configurable: true,
-      value: {
-        runtime: {
-          getURL: (path: string) => `chrome-extension://test/${path}`
-        }
-      }
-    });
-
     document.body.innerHTML = `
       <main>
         <div class="scaffold-layout__sidebar">
@@ -523,7 +444,7 @@ describe('floating options panel', () => {
       </main>
     `;
 
-    ensureFloatingOptionsPanel();
+    ensureFloatingOptionsPanel(panelOptions);
 
     const panel = document.getElementById('cleanedin-floating-options');
     const handle = panel?.querySelector<HTMLElement>('.cleanedin-floating-options__resize-handle');
@@ -534,7 +455,7 @@ describe('floating options panel', () => {
     window.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 360, clientY: 460 }));
     window.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 360, clientY: 460 }));
 
-    const persisted = JSON.parse(window.localStorage.getItem(FLOATING_PANEL_LAYOUT_STORAGE_KEY) ?? '{}') as {
+    const persisted = JSON.parse(panelOptions.preferences.getItem(FLOATING_PANEL_LAYOUT_STORAGE_KEY) ?? '{}') as {
       undocked?: boolean;
       width?: number;
       height?: number;
@@ -545,24 +466,9 @@ describe('floating options panel', () => {
     expect(persisted.undocked).toBe(true);
     expect(typeof persisted.width).toBe('number');
     expect(typeof persisted.height).toBe('number');
-
-    Object.defineProperty(globalThis, 'chrome', {
-      configurable: true,
-      value: originalChrome
-    });
   });
 
   it('docks back to the rail when Dock is clicked from fixed mode', () => {
-    const originalChrome = globalThis.chrome;
-    Object.defineProperty(globalThis, 'chrome', {
-      configurable: true,
-      value: {
-        runtime: {
-          getURL: (path: string) => `chrome-extension://test/${path}`
-        }
-      }
-    });
-
     document.body.innerHTML = `
       <main>
         <div class="scaffold-layout__sidebar">
@@ -579,12 +485,12 @@ describe('floating options panel', () => {
       </main>
     `;
 
-    window.localStorage.setItem(
+    panelOptions.preferences.setItem(
       FLOATING_PANEL_LAYOUT_STORAGE_KEY,
       JSON.stringify({ undocked: true, left: 64, top: 120, width: 380, height: 500 })
     );
 
-    ensureFloatingOptionsPanel();
+    ensureFloatingOptionsPanel(panelOptions);
 
     const panel = document.getElementById('cleanedin-floating-options');
     const dockButton = panel?.querySelector<HTMLButtonElement>('.cleanedin-floating-options__dock-btn');
@@ -600,31 +506,16 @@ describe('floating options panel', () => {
 
     dockButton?.click();
 
-    const persisted = JSON.parse(window.localStorage.getItem(FLOATING_PANEL_LAYOUT_STORAGE_KEY) ?? '{}') as { undocked?: boolean };
+    const persisted = JSON.parse(panelOptions.preferences.getItem(FLOATING_PANEL_LAYOUT_STORAGE_KEY) ?? '{}') as { undocked?: boolean };
     const thirdCard = stack?.querySelector('[data-row="3"]');
 
     expect(panel?.getAttribute('data-mount')).toBe('rail');
     expect(panel?.parentElement).not.toBe(document.body);
     expect(thirdCard?.nextElementSibling?.id).toBe('cleanedin-floating-options');
     expect(persisted.undocked).toBe(false);
-
-    Object.defineProperty(globalThis, 'chrome', {
-      configurable: true,
-      value: originalChrome
-    });
   });
 
   it('sizes the docked panel to the available rail width when returning from fixed mode', () => {
-    const originalChrome = globalThis.chrome;
-    Object.defineProperty(globalThis, 'chrome', {
-      configurable: true,
-      value: {
-        runtime: {
-          getURL: (path: string) => `chrome-extension://test/${path}`
-        }
-      }
-    });
-
     document.body.innerHTML = `
       <main>
         <div class="scaffold-layout__sidebar">
@@ -655,12 +546,12 @@ describe('floating options panel', () => {
       mockElementRect(lastCard, 224);
     }
 
-    window.localStorage.setItem(
+    panelOptions.preferences.setItem(
       FLOATING_PANEL_LAYOUT_STORAGE_KEY,
       JSON.stringify({ undocked: true, left: 64, top: 120, width: 420, height: 500 })
     );
 
-    ensureFloatingOptionsPanel();
+    ensureFloatingOptionsPanel(panelOptions);
 
     const panel = document.getElementById('cleanedin-floating-options');
     const dockButton = panel?.querySelector<HTMLButtonElement>('.cleanedin-floating-options__dock-btn');
@@ -671,24 +562,9 @@ describe('floating options panel', () => {
     expect(panel?.style.width).toBe('100%');
     expect(panel?.style.minWidth).toBe('0px');
     expect(panel?.style.maxWidth).toBe('224px');
-
-    Object.defineProperty(globalThis, 'chrome', {
-      configurable: true,
-      value: originalChrome
-    });
   });
 
   it('applies embedded popup height reports to the docked iframe', () => {
-    const originalChrome = globalThis.chrome;
-    Object.defineProperty(globalThis, 'chrome', {
-      configurable: true,
-      value: {
-        runtime: {
-          getURL: (path: string) => `chrome-extension://test/${path}`
-        }
-      }
-    });
-
     document.body.innerHTML = `
       <main>
         <div class="scaffold-layout__sidebar">
@@ -705,7 +581,7 @@ describe('floating options panel', () => {
       </main>
     `;
 
-    ensureFloatingOptionsPanel();
+    ensureFloatingOptionsPanel(panelOptions);
 
     const panel = document.getElementById('cleanedin-floating-options');
     const iframe = panel?.querySelector<HTMLIFrameElement>('.cleanedin-floating-options__frame');
@@ -728,24 +604,9 @@ describe('floating options panel', () => {
 
     expect(frameWrap?.style.height).toBe('612px');
     expect(iframe?.style.height).toBe('612px');
-
-    Object.defineProperty(globalThis, 'chrome', {
-      configurable: true,
-      value: originalChrome
-    });
   });
 
   it('docks into a sidebar that is a sibling of main in the current LinkedIn scaffold layout', () => {
-    const originalChrome = globalThis.chrome;
-    Object.defineProperty(globalThis, 'chrome', {
-      configurable: true,
-      value: {
-        runtime: {
-          getURL: (path: string) => `chrome-extension://test/${path}`
-        }
-      }
-    });
-
     document.body.innerHTML = `
       <div class="scaffold-layout">
         <div class="scaffold-layout__content scaffold-layout__content--sidebar-main-aside">
@@ -793,12 +654,12 @@ describe('floating options panel', () => {
       mockElementRect(lastCard, 224);
     }
 
-    window.localStorage.setItem(
+    panelOptions.preferences.setItem(
       FLOATING_PANEL_LAYOUT_STORAGE_KEY,
       JSON.stringify({ undocked: true, left: 80, top: 120, width: 420, height: 500 })
     );
 
-    ensureFloatingOptionsPanel();
+    ensureFloatingOptionsPanel(panelOptions);
 
     const panel = document.getElementById('cleanedin-floating-options');
     const dockButton = panel?.querySelector<HTMLButtonElement>('.cleanedin-floating-options__dock-btn');
@@ -811,34 +672,15 @@ describe('floating options panel', () => {
     expect(panel?.parentElement).toBe(railRegion);
     expect(railRegion?.lastElementChild?.id).toBe('cleanedin-floating-options');
     expect(panel?.style.maxWidth).toBe('224px');
-
-    Object.defineProperty(globalThis, 'chrome', {
-      configurable: true,
-      value: originalChrome
-    });
   });
 
   it('does not render a header visibility switch in embedded mode', () => {
-    const originalChrome = globalThis.chrome;
-    Object.defineProperty(globalThis, 'chrome', {
-      configurable: true,
-      value: {
-        runtime: {
-          getURL: (path: string) => `chrome-extension://test/${path}`
-        }
-      }
-    });
-
-    ensureFloatingOptionsPanel();
+    ensureFloatingOptionsPanel(panelOptions);
 
     const panel = document.getElementById('cleanedin-floating-options');
     expect(panel).not.toBeNull();
     expect(panel?.querySelector('input[type="checkbox"]')).toBeNull();
 
     removeFloatingOptionsPanel();
-    Object.defineProperty(globalThis, 'chrome', {
-      configurable: true,
-      value: originalChrome
-    });
   });
 });

@@ -25,10 +25,11 @@ from the target design; planned modules and browser support do not exist yet.
 
 | Current area | Entry points |
 | --- | --- |
-| Startup and background | `manifest.json` (metadata), `entrypoints/content.ts`, `entrypoints/background.ts`, `entrypoints/popup.html` |
+| Startup and background | `manifest.json` (metadata), `entrypoints/content.ts`, `entrypoints/background.ts`, `entrypoints/popup/` |
 | Feed lifecycle and discovery | `src/content/index.ts`, `feed-root.ts`, `observer.ts`, `post-id.ts` |
 | Extraction, rules and decisions | `src/content/extractor.ts`, `classifier.ts`, `rules/`, `decision.ts` |
 | Effects and settings controls | `src/content/render.ts`, `src/popup/` |
+| Extension APIs | `src/platform/contracts.ts`, `src/platform/webextension.ts`, `tests/unit/platform/` |
 | Preferences and migrations | `src/shared/schema.ts`, `storage.ts`, `types.ts` |
 | Tests and builds | `tests/`, `wxt.config.ts`, `scripts/build.mjs`, `vitest.config.ts`, `playwright.config.ts` |
 
@@ -38,7 +39,8 @@ from the target design; planned modules and browser support do not exist yet.
   introducing modules. Keep generic core logic free of DOM, browser APIs and
   LinkedIn vocabulary. Keep LinkedIn semantics separate from DOM extraction.
 - Put browser mechanisms behind platform contracts and compose dependencies at
-  entrypoints. Detect page layouts from DOM evidence, not browser brand.
+  entrypoints. Use explicit test doubles from tests, never a production memory
+  fallback. Detect page layouts from DOM evidence, not browser brand.
 - The current tree has legacy coupling. Move boundaries in the responsible issue;
   do not introduce empty abstractions or unrelated folder moves to appear modular.
 - Preserve filter defaults, any-hide precedence, primary explanations, name

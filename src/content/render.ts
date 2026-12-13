@@ -1,3 +1,4 @@
+import type { PageStorage } from '../platform/contracts';
 import type { FilterSettings, PostDecision, PostFeatures } from '../shared/types';
 
 const HIDDEN_CLASS = 'cleanedin-hidden';
@@ -21,6 +22,11 @@ const POPUP_HEIGHT_MESSAGE_TYPE = 'popup-height';
 
 const temporaryRevealPostIds = new Set<string>();
 let lastKnownRailMountTarget: HTMLElement | null = null;
+
+export interface PanelOptions {
+  popupUrl: string;
+  preferences: PageStorage;
+}
 
 type FloatingPanelLayout = {
   undocked: boolean;
@@ -411,9 +417,9 @@ function normalizeFloatingPanelLayout(input: Partial<FloatingPanelLayout>): Floa
   };
 }
 
-function readFloatingPanelLayout(): FloatingPanelLayout | null {
+function readFloatingPanelLayout(preferences: PageStorage): FloatingPanelLayout | null {
   try {
-    const raw = window.localStorage.getItem(FLOATING_PANEL_LAYOUT_STORAGE_KEY);
+    const raw = preferences.getItem(FLOATING_PANEL_LAYOUT_STORAGE_KEY);
     if (!raw) {
       return null;
     }
@@ -429,9 +435,9 @@ function readFloatingPanelLayout(): FloatingPanelLayout | null {
   }
 }
 
-function writeFloatingPanelLayout(layout: FloatingPanelLayout): void {
+function writeFloatingPanelLayout(preferences: PageStorage, layout: FloatingPanelLayout): void {
   try {
-    window.localStorage.setItem(FLOATING_PANEL_LAYOUT_STORAGE_KEY, JSON.stringify(layout));
+    preferences.setItem(FLOATING_PANEL_LAYOUT_STORAGE_KEY, JSON.stringify(layout));
   } catch {
     // Ignore storage failures in constrained browser contexts.
   }
@@ -614,14 +620,14 @@ function mountPanelAsRail(panel: HTMLElement, railMountTarget: HTMLElement): voi
   syncDockButtonVisibility(panel);
 }
 
-function undockPanel(panel: HTMLElement): FloatingPanelLayout {
+function undockPanel(panel: HTMLElement, preferences: PageStorage): FloatingPanelLayout {
   const currentLayout = readPanelRectLayout(panel);
   const undockedLayout = mountPanelAsFixed(panel, { ...currentLayout, undocked: true });
-  writeFloatingPanelLayout(undockedLayout);
+  writeFloatingPanelLayout(preferences, undockedLayout);
   return undockedLayout;
 }
 
-function dockPanel(panel: HTMLElement): boolean {
+function dockPanel(panel: HTMLElement, preferences: PageStorage): boolean {
   const railMountTarget =
     (lastKnownRailMountTarget && lastKnownRailMountTarget.isConnected ? lastKnownRailMountTarget : null) ??
     resolveLinkedInLeftRailMountTarget();
@@ -630,12 +636,12 @@ function dockPanel(panel: HTMLElement): boolean {
   }
 
   const currentLayout = readPanelRectLayout(panel);
-  writeFloatingPanelLayout({ ...currentLayout, undocked: false });
+  writeFloatingPanelLayout(preferences, { ...currentLayout, undocked: false });
   mountPanelAsRail(panel, railMountTarget);
   return true;
 }
 
-function setupFloatingPanelInteractions(panel: HTMLElement): void {
+function setupFloatingPanelInteractions(panel: HTMLElement, preferences: PageStorage): void {
   if (panel.getAttribute('data-cleanedin-panel-ready') === '1') {
     syncEmbeddedPopupHeight(panel);
     syncDockButtonVisibility(panel);
@@ -707,7 +713,7 @@ function setupFloatingPanelInteractions(panel: HTMLElement): void {
     }
 
     event.preventDefault();
-    let currentLayout = undockPanel(panel);
+    let currentLayout = undockPanel(panel, preferences);
     const pointerId = event.pointerId;
     const startLeft = currentLayout.left;
     const startTop = currentLayout.top;
@@ -741,7 +747,7 @@ function setupFloatingPanelInteractions(panel: HTMLElement): void {
       stopGesture(pointerId, move, finish);
       currentLayout = normalizeFloatingPanelLayout({ ...readPanelRectLayout(panel), undocked: true });
       applyFixedPanelLayout(panel, currentLayout);
-      writeFloatingPanelLayout(currentLayout);
+      writeFloatingPanelLayout(preferences, currentLayout);
     };
 
     window.addEventListener('pointermove', move);
@@ -757,7 +763,7 @@ function setupFloatingPanelInteractions(panel: HTMLElement): void {
     event.preventDefault();
     event.stopPropagation();
 
-    let currentLayout = undockPanel(panel);
+    let currentLayout = undockPanel(panel, preferences);
     const pointerId = event.pointerId;
     const startWidth = currentLayout.width;
     const startHeight = currentLayout.height;
@@ -793,7 +799,7 @@ function setupFloatingPanelInteractions(panel: HTMLElement): void {
       stopGesture(pointerId, move, finish);
       currentLayout = normalizeFloatingPanelLayout({ ...readPanelRectLayout(panel), undocked: true });
       applyFixedPanelLayout(panel, currentLayout);
-      writeFloatingPanelLayout(currentLayout);
+      writeFloatingPanelLayout(preferences, currentLayout);
     };
 
     window.addEventListener('pointermove', move);
@@ -809,7 +815,7 @@ function setupFloatingPanelInteractions(panel: HTMLElement): void {
   dockButton.addEventListener('click', (event) => {
     event.preventDefault();
     event.stopPropagation();
-    dockPanel(panel);
+    dockPanel(panel, preferences);
   });
 
   syncDockButtonVisibility(panel);
@@ -874,7 +880,7 @@ function resolveLinkedInLeftRailMountTarget(): HTMLElement | null {
   return normalizeRailMountTarget(stackTarget);
 }
 
-function getFloatingPanelRoot(): HTMLElement {
+function getFloatingPanelRoot(popupUrl: string): HTMLElement {
   const panel = document.createElement('section');
   panel.id = FLOATING_PANEL_ID;
   panel.setAttribute('data-cleanedin-ui', '1');
@@ -900,7 +906,7 @@ function getFloatingPanelRoot(): HTMLElement {
 
   const iframe = document.createElement('iframe');
   iframe.className = 'cleanedin-floating-options__frame';
-  iframe.src = chrome.runtime.getURL('popup.html');
+  iframe.src = popupUrl;
   iframe.title = 'CleanedIn options';
   iframe.scrolling = 'no';
 
@@ -1234,16 +1240,16 @@ export function clearAllHiddenBadges(): void {
   }
 }
 
-export function ensureFloatingOptionsPanel(): void {
+export function ensureFloatingOptionsPanel({ popupUrl, preferences }: PanelOptions): void {
   const existing = document.getElementById(FLOATING_PANEL_ID);
-  const panel = existing instanceof HTMLElement ? existing : getFloatingPanelRoot();
-  setupFloatingPanelInteractions(panel);
+  const panel = existing instanceof HTMLElement ? existing : getFloatingPanelRoot(popupUrl);
+  setupFloatingPanelInteractions(panel, preferences);
   const railMountTarget = resolveLinkedInLeftRailMountTarget();
   if (railMountTarget) {
     lastKnownRailMountTarget = railMountTarget;
   }
 
-  const storedLayout = readFloatingPanelLayout();
+  const storedLayout = readFloatingPanelLayout(preferences);
   if (storedLayout?.undocked) {
     mountPanelAsFixed(panel, storedLayout);
     return;

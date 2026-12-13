@@ -2,7 +2,8 @@ import githubSponsorsIcon from './assets/github-sponsors.svg';
 import koFiIcon from './assets/ko-fi.svg';
 import { getConfiguredDonationOptions } from '../shared/donations';
 import { ALL_CATEGORIES } from '../shared/schema';
-import { getSettings, subscribeToStorageChanges, updateLocalSettings, updateSyncSettings } from '../shared/storage';
+import type { SettingsStorage } from '../shared/storage';
+import type { PageStorage } from '../platform/contracts';
 import type {
   CategoryActions,
   ConnectionLevel,
@@ -205,9 +206,9 @@ function setActionSwitch(button: HTMLButtonElement, action: AnyAction): void {
   button.classList.add(`action-${action}`);
 }
 
-function readSectionState(): Record<string, boolean> {
+function readSectionState(preferences: PageStorage): Record<string, boolean> {
   try {
-    const raw = localStorage.getItem(SECTION_STATE_STORAGE_KEY);
+    const raw = preferences.getItem(SECTION_STATE_STORAGE_KEY);
     if (!raw) {
       return {};
     }
@@ -227,16 +228,16 @@ function readSectionState(): Record<string, boolean> {
   }
 }
 
-function persistSectionState(state: Record<string, boolean>): void {
+function persistSectionState(preferences: PageStorage, state: Record<string, boolean>): void {
   try {
-    localStorage.setItem(SECTION_STATE_STORAGE_KEY, JSON.stringify(state));
+    preferences.setItem(SECTION_STATE_STORAGE_KEY, JSON.stringify(state));
   } catch {
     // Ignore localStorage failures in private/incognito contexts.
   }
 }
 
-function applyPersistedSectionState(): void {
-  const state = readSectionState();
+function applyPersistedSectionState(preferences: PageStorage): void {
+  const state = readSectionState(preferences);
   const sections = document.querySelectorAll<HTMLDetailsElement>('details.section[data-section-key]');
 
   for (const section of sections) {
@@ -475,7 +476,7 @@ function readLocalSettings(): Partial<FilterSettingsLocal> {
   };
 }
 
-async function flushPersist(): Promise<void> {
+async function flushPersist(settings: SettingsStorage): Promise<void> {
   if (hydrating) {
     return;
   }
@@ -491,28 +492,28 @@ async function flushPersist(): Promise<void> {
 
   try {
     suppressStorageHydrationUntil = Date.now() + 1500;
-    await Promise.all([updateSyncSettings(sync), updateLocalSettings(local)]);
+    await Promise.all([settings.updateSyncSettings(sync), settings.updateLocalSettings(local)]);
     setStatus('Saved');
   } catch (error) {
     console.error('[cleanedin] Failed to save settings:', error);
-    setStatus('Save failed');
+    setStatus('Save failed. Check extension storage and retry.');
   }
 
   if (persistPending) {
-    await flushPersist();
+    await flushPersist(settings);
   }
 }
 
-function requestPersistFromUI(): void {
+function requestPersistFromUI(settings: SettingsStorage): void {
   if (hydrating) {
     return;
   }
 
   persistPending = true;
-  persistQueue = persistQueue.then(() => flushPersist());
+  persistQueue = persistQueue.then(() => flushPersist(settings));
 }
 
-function bindUIEvents(): void {
+function bindUIEvents(settings: SettingsStorage, preferences: PageStorage): void {
   const sections = document.querySelectorAll<HTMLDetailsElement>('details.section[data-section-key]');
   for (const section of sections) {
     section.addEventListener('toggle', () => {
@@ -521,9 +522,9 @@ function bindUIEvents(): void {
         return;
       }
 
-      const next = readSectionState();
+      const next = readSectionState(preferences);
       next[key] = section.open;
-      persistSectionState(next);
+      persistSectionState(preferences, next);
     });
   }
 
@@ -533,7 +534,7 @@ function bindUIEvents(): void {
     }
 
     maxAgeDays.disabled = readValueActionSwitch(ageAction) === 'off';
-    requestPersistFromUI();
+    requestPersistFromUI(settings);
   });
 
   document.body.addEventListener('click', (event) => {
@@ -545,17 +546,24 @@ function bindUIEvents(): void {
 
     toggleAction(actionButton);
     maxAgeDays.disabled = readValueActionSwitch(ageAction) === 'off';
-    requestPersistFromUI();
+    requestPersistFromUI(settings);
   });
 
-  includeKeywords.addEventListener('blur', () => requestPersistFromUI());
-  excludeKeywords.addEventListener('blur', () => requestPersistFromUI());
-  hiddenNames.addEventListener('blur', () => requestPersistFromUI());
-  maxAgeDays.addEventListener('blur', () => requestPersistFromUI());
+  includeKeywords.addEventListener('blur', () => requestPersistFromUI(settings));
+  excludeKeywords.addEventListener('blur', () => requestPersistFromUI(settings));
+  hiddenNames.addEventListener('blur', () => requestPersistFromUI(settings));
+  maxAgeDays.addEventListener('blur', () => requestPersistFromUI(settings));
 
   exportBtn.addEventListener('click', async () => {
-    const settings = await getSettings();
-    const blob = new Blob([JSON.stringify(settings, null, 2)], { type: 'application/json' });
+    let snapshot: FilterSettings;
+    try {
+      snapshot = await settings.getSettings();
+    } catch (error) {
+      console.error('[cleanedin] Could not read settings for export:', error);
+      setStatus('Export failed. Check extension storage and retry.');
+      return;
+    }
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
 
     const anchor = document.createElement('a');
@@ -580,28 +588,24 @@ function bindUIEvents(): void {
 
       suppressStorageHydrationUntil = Date.now() + 1500;
       await Promise.all([
-        updateSyncSettings(raw as unknown as Partial<FilterSettingsSync>),
-        updateLocalSettings(raw as unknown as Partial<FilterSettingsLocal>)
+        settings.updateSyncSettings(raw as unknown as Partial<FilterSettingsSync>),
+        settings.updateLocalSettings(raw as unknown as Partial<FilterSettingsLocal>)
       ]);
 
-      hydrate(await getSettings());
+      hydrate(await settings.getSettings());
       setStatus('Imported');
     } catch (error) {
       if (debug.checked) {
         console.error('[cleanedin] Settings import error:', error);
       }
-      setStatus('Invalid settings file');
+      setStatus(error instanceof SyntaxError ? 'Invalid settings file' : 'Import failed. Check extension storage and retry.');
     } finally {
       importFile.value = '';
     }
   });
 
-  subscribeToStorageChanges((changes, area) => {
+  const unsubscribe = settings.subscribeToStorageChanges((changes) => {
     if (shouldSuppressStorageHydration()) {
-      return;
-    }
-
-    if (area !== 'sync' && area !== 'local') {
       return;
     }
 
@@ -611,21 +615,21 @@ function bindUIEvents(): void {
 
     void (async () => {
       try {
-        hydrate(await getSettings());
+        hydrate(await settings.getSettings());
       } catch (error) {
         console.error('[cleanedin] Failed to sync popup state from storage:', error);
+        setStatus('Refresh failed. Reopen the popup to load saved settings.');
       }
     })();
   });
+  window.addEventListener('pagehide', unsubscribe, { once: true });
 }
 
-async function boot(): Promise<void> {
+export async function startPopup(settings: SettingsStorage, preferences: PageStorage): Promise<void> {
   applyPopupModeClass();
-  applyPersistedSectionState();
+  applyPersistedSectionState(preferences);
   renderDonationLinks();
-  bindUIEvents();
-  hydrate(await getSettings());
+  hydrate(await settings.getSettings());
+  bindUIEvents(settings, preferences);
   setupEmbeddedPopupHeightReporting();
 }
-
-void boot();

@@ -1,8 +1,13 @@
 import { defineBackground } from 'wxt/utils/define-background';
-import { initializeStorageDefaults } from '../src/shared/storage';
+import { createWebExtension } from '../src/platform/webextension';
+import { createSettingsStorage } from '../src/shared/storage';
 
 export default defineBackground(() => {
-  chrome.runtime.onInstalled.addListener(async () => {
-    await initializeStorageDefaults();
+  const platform = createWebExtension();
+  const settings = createSettingsStorage(platform.storage);
+  platform.onInstalled(() => {
+    void settings.initializeStorageDefaults().catch((error) => {
+      console.error('[cleanedin] Could not initialize extension settings:', error);
+    });
   });
 });
