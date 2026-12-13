@@ -3,6 +3,7 @@ import { findNearestPostRoot, findPostRoots, isPostRootNode } from '../sites/lin
 type ObserverOptions = {
   getRoot: () => HTMLElement | null;
   onPosts: (roots: HTMLElement[]) => void;
+  onRemoval?: (subtree: HTMLElement) => void;
   debounceMs?: number;
 };
 
@@ -10,6 +11,8 @@ export class FeedObserver {
   private readonly getRoot: () => HTMLElement | null;
 
   private readonly onPosts: (roots: HTMLElement[]) => void;
+
+  private readonly onRemoval?: (subtree: HTMLElement) => void;
 
   private readonly debounceMs: number;
 
@@ -28,6 +31,7 @@ export class FeedObserver {
   constructor(options: ObserverOptions) {
     this.getRoot = options.getRoot;
     this.onPosts = options.onPosts;
+    this.onRemoval = options.onRemoval;
     this.debounceMs = options.debounceMs ?? 80;
   }
 
@@ -77,9 +81,21 @@ export class FeedObserver {
       return;
     }
 
-    this.rootLifecycleObserver = new MutationObserver(() => {
+    this.rootLifecycleObserver = new MutationObserver((records) => {
       if (!this.active) {
         return;
+      }
+
+      // This observer also sees removal of the entire feed. Check final
+      // connectivity so a move in the same batch doesn't drop live cards.
+      if (this.onRemoval) {
+        for (const record of records) {
+          for (const node of record.removedNodes) {
+            if (node instanceof HTMLElement && !node.isConnected && node.dataset.cleanedinUi !== '1') {
+              this.onRemoval(node);
+            }
+          }
+        }
       }
 
       if (this.currentRoot && !this.currentRoot.isConnected) {
@@ -128,7 +144,7 @@ export class FeedObserver {
 
     for (const record of records) {
       for (const node of record.addedNodes) {
-        if (!(node instanceof HTMLElement)) {
+        if (!(node instanceof HTMLElement) || node.closest('[data-cleanedin-ui="1"]')) {
           continue;
         }
 
@@ -155,7 +171,7 @@ export class FeedObserver {
       }
     }
 
-    if (this.timer === null) {
+    if (this.queue.size && this.timer === null) {
       this.timer = window.setTimeout(() => this.flush(), this.debounceMs);
     }
   }

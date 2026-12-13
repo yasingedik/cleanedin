@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { findPostTargets } from '../../src/sites/linkedin/feed-root';
-import {
-  applyPostRendering,
-  clearTemporaryReveals
-} from '../../src/content/render';
+import { PostEffects } from '../../src/ui/post-effects';
 import { ALL_CATEGORIES } from '../../src/shared/schema';
 import type {
   ConnectionLevel,
@@ -13,8 +10,10 @@ import type {
 } from '../../src/shared/types';
 import { element, evaluate as evaluatePost, features, loadBaseline, settings } from './baseline/helpers';
 
+const effects = new PostEffects(features);
+
 afterEach(() => {
-  clearTemporaryReveals();
+  effects.dispose();
   document.body.innerHTML = '';
   vi.useRealTimers();
 });
@@ -104,7 +103,7 @@ describe('frozen category and rendering baseline', () => {
       expect(decision.hide).toBe(expected.length > 0);
       expect(decision.primaryReason).toEqual(expected.length ? { kind: 'category_match', category: expected[0] } : null);
       expect(decision.reasons).toEqual(expected.map((category) => ({ kind: 'category_match', category })));
-      applyPostRendering(post, decision, config);
+      effects.render(post, decision, config);
       expect(root.classList.contains('cleanedin-hidden')).toBe(decision.hide);
       expect(document.querySelectorAll('.cleanedin-badge')).toHaveLength(
         decision.hide ? 1 : 0
@@ -115,7 +114,7 @@ describe('frozen category and rendering baseline', () => {
         );
 
       config.enabled = false;
-      applyPostRendering(post, evaluatePost(post, config), config);
+      effects.render(post, evaluatePost(post, config), config);
       expect(root.classList.contains('cleanedin-hidden')).toBe(false);
       expect(root.hasAttribute('data-cleanedin-hidden')).toBe(false);
       expect(document.querySelectorAll('.cleanedin-badge')).toHaveLength(0);
@@ -142,7 +141,7 @@ describe('frozen category and rendering baseline', () => {
     const config = settings();
     const render = () => {
       const post = features(root);
-      applyPostRendering(post, evaluatePost(post, config), config);
+      effects.render(post, evaluatePost(post, config), config);
     };
     render();
     root.previousElementSibling
@@ -155,7 +154,7 @@ describe('frozen category and rendering baseline', () => {
     root = replacement;
     render();
     expect(root.classList.contains('cleanedin-hidden')).toBe(false);
-    clearTemporaryReveals();
+    effects.dispose();
     render();
     expect(root.classList.contains('cleanedin-hidden')).toBe(true);
     expect(document.querySelectorAll('.cleanedin-badge')).toHaveLength(1);
@@ -246,7 +245,7 @@ describe('frozen filter semantics', () => {
     const config = settings(patch);
     const decision = evaluatePost(post, config);
     expect(decision.hide).toBe(hide);
-    applyPostRendering(post, decision, config);
+    effects.render(post, decision, config);
     expect(post.handle.root.classList.contains('cleanedin-hidden')).toBe(hide);
   });
 
@@ -313,7 +312,7 @@ describe('frozen filter semantics', () => {
       expect(decision.primaryReason?.kind).toBe(reason);
       expect(decision.reasons.map((match) => match.kind)).toEqual(expectations.slice(index).map(([kind]) => kind));
       if (reason === 'include_keyword_miss') {
-        applyPostRendering(post, decision, config);
+        effects.render(post, decision, config);
         const badge = post.handle.root.previousElementSibling;
         expect(badge?.querySelector('span')?.textContent).toBe('Post hidden (missing include: "absent")');
         expect(badge?.getAttribute('data-cleanedin-tone')).toBe('keyword');
@@ -428,7 +427,7 @@ describe('DOM shapes and identity', () => {
       excludeKeywordsAction: 'hide',
       excludeKeywords: ['cloud']
     });
-    applyPostRendering(post, evaluatePost(post, config), config);
+    effects.render(post, evaluatePost(post, config), config);
     expect(element('#wrapped').classList.contains('cleanedin-hidden')).toBe(
       true
     );

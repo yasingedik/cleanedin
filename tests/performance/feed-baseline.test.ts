@@ -10,12 +10,11 @@ import {
   findPostTargets
 } from '../../src/sites/linkedin/feed-root';
 import { FeedObserver } from '../../src/content/observer';
-import {
-  applyPostRendering,
-  clearTemporaryReveals
-} from '../../src/content/render';
+import { PostEffects } from '../../src/ui/post-effects';
 import { evaluate as evaluatePost, features, settings } from '../fixtures/baseline/helpers';
 import type { FilterSettings } from '../../src/shared/types';
+
+const effects = new PostEffects(features);
 
 const SIZES = [25, 50, 100];
 const REPETITIONS = 3;
@@ -45,7 +44,7 @@ function evaluate(root: HTMLElement, config: FilterSettings): void {
   const target = findNearestPostTarget(root);
   if (!target) throw new Error('Benchmark fixture was not recognized');
   const post = features(target.renderRoot, target.featureRoot);
-  applyPostRendering(post, evaluatePost(post, config), config);
+  effects.render(post, evaluatePost(post, config), config);
 }
 
 function outcome(
@@ -66,7 +65,7 @@ function outcome(
 
 async function workload(): Promise<Sample[]> {
   document.body.innerHTML = '<main></main>';
-  clearTemporaryReveals();
+  effects.dispose();
   const feed = document.querySelector('main')!;
   const config = settings();
   const samples: Sample[] = [];
@@ -139,7 +138,7 @@ async function workload(): Promise<Sample[]> {
     observer.stop();
   }
   document.body.innerHTML = '';
-  clearTemporaryReveals();
+  effects.dispose();
   return samples;
 }
 
@@ -234,6 +233,6 @@ it('records repeatable component workloads with counters and environment', async
   } finally {
     vi.useRealTimers();
     document.body.innerHTML = '';
-    clearTemporaryReveals();
+    effects.dispose();
   }
 }, 60_000);

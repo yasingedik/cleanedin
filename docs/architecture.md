@@ -71,7 +71,7 @@ flowchart TD
    returns ordered categories and the evidence behind each match.
 5. [The LinkedIn predicates](../src/features/linkedin/decision.ts) pass matches
    to the [filtering core](../src/core/filtering.ts). It returns all matches
-   in priority order and selects the first as the primary explanation. [Rendering](../src/content/render.ts)
+   in priority order and selects the first as the primary explanation. [Rendering](../src/ui/post-effects.ts)
    changes visibility and adds a badge with a temporary reveal action.
 6. [Popup controls](../src/popup/index.ts) write preferences through
    [the settings client](../src/settings/commands.ts). Change notifications reload
@@ -124,8 +124,8 @@ Section state remains in extension-origin localStorage. In-memory browser
 implementations are test inputs only.
 
 The [site adapter](../src/sites/linkedin/panel-mount.ts) finds the rail,
-insertion point and width references. Post effects still share a module
-with panel layout. The route watcher patches
+insertion point and width references for the [panel](../src/content/panel.ts).
+The route watcher patches
 history from an isolated content-script world, so page-world navigation needs a
 real reproduction and replacement in #28. Added-element observation also needs
 explicit invalidation for text/attribute changes in #29.
@@ -224,9 +224,24 @@ extraction and first evaluation, so equality never hides a post.
 Each matching filter contributes a typed reason with its own context.
 Categories keep classifier order, followed by include miss, exclude hit,
 hidden name, connection, profile and age. Show never cancels a hide.
-The renderer uses only `primaryReason` for text and color. Debug attributes
-contain reason codes, not the matching keyword or name. Temporary reveals
-remain in the renderer and do not alter the decision.
+### Post effects and Show once
+
+The controller creates one [PostEffects](../src/ui/post-effects.ts) per route.
+Each render root owns its own [badge](../src/ui/hidden-badge.ts). Its text and
+tone use only the primary reason and display context. Names and keywords are
+literal text, never HTML. Debug reason codes omit those values. Unchanged
+cards keep their button and incur no DOM writes, including on settings refresh.
+
+A native button rechecks live identity on activation. Confirmed post IDs
+share a reveal across copies and replacements on the same route. A weak
+identity requires the same render root, feature node, ID and observation
+revision. Losing any one invalidates that override. Neither changes the
+underlying decision or writes settings.
+
+The observer skips added extension controls and reports disconnected
+subtrees, including a removed feed. Cleanup releases listeners, badges and
+owned attributes. Page classes and inline styles are left alone. Only the
+strong ID override outlives a removed post. Route disposal clears it too.
 
 ### Lifecycle and data ownership
 
@@ -253,7 +268,7 @@ remain in the renderer and do not alter the decision.
 | User preferences and schema version | Settings service backed by durable extension storage |
 | Optional browser sync | Explicit platform capability and settings policy; no promise of cross-browser account sync |
 | Pending user patches | Background writer with durable acknowledgments, validation, and retry semantics |
-| Cached facts and tracked DOM handles | Per-tab controller; prune detached roots and clear on disposal |
+| Tracked DOM handles | Route effects map used by the controller; release detached roots and clear on disposal |
 | Temporary reveals | Route-scoped effects; conservative handling of fallback identities |
 | Panel geometry and section preferences | Local extension preferences, migrated from existing locations where required |
 | Diagnostics | Local, bounded counters; no routine feed text, names, keyword lists or tokens |

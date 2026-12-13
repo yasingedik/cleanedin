@@ -111,7 +111,7 @@ test('show/hide action switches control filtering and temporary reveal works end
 
     const videoBadgeButton = feed.locator('#post-video').locator('xpath=preceding-sibling::*[1]//button');
     await expect(videoBadgeButton).toBeVisible();
-    await videoBadgeButton.click();
+    await videoBadgeButton.press('Enter');
 
     await expect(feed.locator('#post-video')).not.toHaveClass(/cleanedin-hidden/);
 
@@ -122,10 +122,13 @@ test('show/hide action switches control filtering and temporary reveal works end
       }
 
       const replacement = current.cloneNode(true) as HTMLElement;
+      // Don't let a cloned marker satisfy the check before reevaluation.
+      replacement.removeAttribute('data-cleanedin-post-id');
       replacement.id = 'post-video';
       current.parentElement.replaceChild(replacement, current);
     });
 
+    await expect(feed.locator('#post-video')).toHaveAttribute('data-cleanedin-post-id', 'urn:li:activity:27003');
     await expect(feed.locator('#post-video')).not.toHaveClass(/cleanedin-hidden/);
 
     await feed.reload();
