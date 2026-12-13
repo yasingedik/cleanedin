@@ -1,22 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { extractPostFeatures, parseAgeHours } from '../../../src/content/extractor';
+import { parseAgeHours } from '../../../src/features/linkedin/metadata';
+import { extractPostFeatures } from '../../../src/content/extractor';
 
 describe('parseAgeHours', () => {
   it('aggregates mixed relative tokens', () => {
-    const ageHours = parseAgeHours('1w 2d 3h');
+    const ageHours = parseAgeHours('1w 2d 3h', Date.UTC(2026, 0, 1));
 
     expect(ageHours).toBe(24 * 7 + 24 * 2 + 3);
   });
 
   it('parses iso timestamps', () => {
-    const ageHours = parseAgeHours('2020-01-01T00:00:00.000Z');
+    const ageHours = parseAgeHours('2020-01-01T00:00:00.000Z', Date.UTC(2026, 0, 1));
 
     expect(ageHours).not.toBeNull();
     expect(ageHours).toBeGreaterThan(24);
   });
 
   it('returns null for unknown timestamps', () => {
-    expect(parseAgeHours('recently')).toBeNull();
+    expect(parseAgeHours('recently', Date.UTC(2026, 0, 1))).toBeNull();
   });
 });
 

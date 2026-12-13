@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { decidePostVisibility } from '../../../src/features/linkedin/decision';
-import type { ExtractedPost } from '../../../src/content/post';
-import { classifyPost } from '../../../src/content/classifier';
+import type { ExtractedPost } from '../../../src/sites/linkedin/post';
 import { extractPostFeatures } from '../../../src/content/extractor';
 import {
   DEFAULT_LOCAL_SETTINGS,
@@ -33,9 +32,7 @@ export function settings(patch: Partial<FilterSettings> = {}): FilterSettings {
 }
 
 export function features(root: HTMLElement, featureRoot = root) {
-  const post = extractPostFeatures(root, featureRoot);
-  post.facts.labels = [...classifyPost(post).labels];
-  return post;
+  return extractPostFeatures(root, featureRoot);
 }
 
 export function element(selector: string): HTMLElement {

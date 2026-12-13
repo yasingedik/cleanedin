@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { findPostRoots, findPostTargets, isPostRootNode, resolveFeedRoot } from '../../../src/content/feed-root';
+import { findPostRoots, findPostTargets, isPostRootNode, resolveFeedRoot } from '../../../src/sites/linkedin/feed-root';
 
 afterEach(() => {
   document.body.innerHTML = '';

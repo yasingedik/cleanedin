@@ -1,3 +1,5 @@
+import { COMMENTS, isNestedCard, postScope } from './scope';
+
 export const FEED_ROOT_SELECTORS = [
   'main [data-testid="mainFeed"]',
   '[data-testid="mainFeed"]',
@@ -225,7 +227,7 @@ function isGlobalContainer(root: HTMLElement): boolean {
 }
 
 function isLikelyPostContainer(root: HTMLElement): boolean {
-  if (isExtensionUiNode(root)) {
+  if (isExtensionUiNode(root) || root.closest(COMMENTS) || isNestedCard(root)) {
     return false;
   }
 
@@ -292,7 +294,7 @@ function isLikelyPostContainer(root: HTMLElement): boolean {
 }
 
 function isLikelyFeatureRoot(root: HTMLElement): boolean {
-  if (isExtensionUiNode(root)) {
+  if (isExtensionUiNode(root) || root.closest(COMMENTS) || isNestedCard(root)) {
     return false;
   }
 
@@ -644,4 +646,123 @@ export function watchRouteChanges(listener: RouteChangeListener): () => void {
     window.removeEventListener('popstate', handler);
     window.removeEventListener('cleanedin:routechange', handler as EventListener);
   };
+}
+
+export function findActionClusterSeedRoots(): HTMLElement[] {
+  const scope = document.querySelector('main') ?? document.body ?? document.documentElement;
+  if (!scope) {
+    return [];
+  }
+
+  const roots = new Set<HTMLElement>();
+  const buttons = scope.querySelectorAll<HTMLButtonElement>('button');
+
+  for (const button of buttons) {
+    if (button.closest(COMMENTS) || isNestedCard(button) || button.closest('.cleanedin-badge, [data-cleanedin-ui="1"]')) {
+      continue;
+    }
+
+    const nearestRoot = findNearestPostRoot(button);
+    const fallbackRoot = button.closest<HTMLElement>('article, [role="article"], li');
+    const candidate = nearestRoot ?? fallbackRoot;
+    if (!candidate || !candidate.isConnected) {
+      continue;
+    }
+
+    if (candidate.classList.contains('cleanedin-badge') || candidate.closest('.cleanedin-badge')) {
+      continue;
+    }
+
+    if (!nearestRoot) {
+      const hasStructuralIdentity =
+        candidate.hasAttribute('data-urn') ||
+        candidate.hasAttribute('data-id') ||
+        candidate.hasAttribute('data-activity-urn') ||
+        candidate.hasAttribute('data-update-id') ||
+        candidate.hasAttribute('data-occludable-job-id') ||
+        candidate.matches('article, [role="article"]');
+      if (!hasStructuralIdentity) {
+        continue;
+      }
+    }
+
+    if (roots.has(candidate)) continue;
+    const card = postScope(candidate);
+    const textLength = card.text().trim().length;
+    const buttonCount = card.all('button').length;
+    if (textLength < 120 || buttonCount < 3) {
+      continue;
+    }
+
+    roots.add(candidate);
+    if (roots.size >= 300) {
+      break;
+    }
+  }
+
+  return [...roots];
+}
+
+export function isExactLinkedInFeedUrl(urlLike = window.location.href): boolean {
+  try {
+    const parsed = new URL(urlLike);
+    return parsed.hostname === 'www.linkedin.com' && parsed.pathname === '/feed/';
+  } catch {
+    return window.location.hostname === 'www.linkedin.com' && window.location.pathname === '/feed/';
+  }
+}
+
+export function selectTopTargets(targets: PostTarget[]): PostTarget[] {
+  const byRoot = new Map<HTMLElement, PostTarget>();
+  for (const target of targets) {
+    if (!target.renderRoot.isConnected) {
+      continue;
+    }
+
+    const existing = byRoot.get(target.renderRoot);
+    if (!existing) {
+      byRoot.set(target.renderRoot, target);
+      continue;
+    }
+
+    const existingHasFeature = existing.featureRoot !== existing.renderRoot;
+    const incomingHasFeature = target.featureRoot !== target.renderRoot;
+    if (!existingHasFeature && incomingHasFeature) {
+      byRoot.set(target.renderRoot, target);
+    }
+  }
+
+  const uniqueTargets = [...byRoot.values()];
+  return uniqueTargets.filter(
+    (target) =>
+      !uniqueTargets.some((candidate) => candidate !== target && candidate.renderRoot.contains(target.renderRoot))
+  );
+}
+
+export function collectVisiblePostRoots(observerRoot: HTMLElement | null): HTMLElement[] {
+  const scopes = new Set<ParentNode>();
+  if (observerRoot) {
+    scopes.add(observerRoot);
+  }
+
+  const feedRoot = resolveFeedRoot(document);
+  if (feedRoot) {
+    scopes.add(feedRoot);
+  }
+
+  const main = document.querySelector('main');
+  if (main) {
+    scopes.add(main);
+  }
+
+  scopes.add(document);
+
+  const targets: PostTarget[] = [];
+  for (const scope of scopes) {
+    targets.push(...findPostTargets(scope));
+  }
+
+  return selectTopTargets(targets)
+    .map((target) => target.renderRoot)
+    .filter((root) => root.isConnected);
 }

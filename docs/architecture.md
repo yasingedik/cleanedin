@@ -45,7 +45,8 @@ flowchart TD
   S -->|"Snapshots"| P
   S --> C
   C --> D["Feed discovery and observer"]
-  D --> E["Extraction and classification"]
+  D --> O["Scoped DOM observations"]
+  O --> E["LinkedIn semantic rules"]
   E --> V["Visibility decision"]
   V --> R["Post rendering"]
   R --> DOM["LinkedIn DOM"]
@@ -59,14 +60,15 @@ flowchart TD
 2. [The controller](../src/content/index.ts) reads sync/local preferences,
    watches routes, and activates feed discovery. Current filtering accepts
    `/` and paths starting with `/feed`; the panel requires exact `/feed/`.
-3. [Feed discovery](../src/content/feed-root.ts) separates a post's outer
+3. [Feed discovery](../src/sites/linkedin/feed-root.ts) separates a post's outer
    `renderRoot` from its inner `featureRoot`. Structural fallbacks help when
    selectors fail. [The observer](../src/content/observer.ts) batches added
    elements at a default 80 milliseconds and watches feed-root replacement.
-4. [Extraction](../src/content/extractor.ts) and [identity](../src/content/post-id.ts)
-   obtain names, text, age, relationship, profile type, links, and an identity.
-   [Classification](../src/content/classifier.ts) applies ordered rules, which
-   still query the DOM through `DomPostHandle` until #26.
+4. The [content controller](../src/content/extractor.ts) passes plain
+   [observations](../src/sites/linkedin/observations.ts) and a clock sample to
+   [interpretation](../src/features/linkedin/interpret.ts). [Metadata](../src/features/linkedin/metadata.ts)
+   interprets relationship, profile, actor and age signals. The [classifier](../src/features/linkedin/classifier.ts)
+   returns ordered categories and the evidence behind each match.
 5. [The LinkedIn predicates](../src/features/linkedin/decision.ts) pass matches
    to the [filtering core](../src/core/filtering.ts). It returns all matches
    in priority order and selects the first as the primary explanation. [Rendering](../src/content/render.ts)
@@ -121,8 +123,9 @@ legacy key is retained for rollback and never written by the new implementation.
 Section state remains in extension-origin localStorage. In-memory browser
 implementations are test inputs only.
 
-The remaining structural problems include selectors inside semantic rules
-and post effects mixed with panel layout. The route watcher patches
+The [site adapter](../src/sites/linkedin/panel-mount.ts) finds the rail,
+insertion point and width references. Post effects still share a module
+with panel layout. The route watcher patches
 history from an isolated content-script world, so page-world navigation needs a
 real reproduction and replacement in #28. Added-element observation also needs
 explicit invalidation for text/attribute changes in #29.
@@ -188,8 +191,8 @@ API or packaging difference.
 | --- | --- |
 | Matching and decision reduction in `src/core/filtering.ts` | `src/core/` |
 | Typed facts, filter predicates and explanation order | `src/features/linkedin/` |
-| Category meaning in `src/content/rules/*` | `src/features/linkedin/` |
-| DOM reads in rules, extractor, feed roots, identity and rail detection | `src/sites/linkedin/` |
+| Category definitions, metadata and interpretation of observations | `src/features/linkedin/` |
+| DOM selectors, scoped observations, feed roots, identity and rail detection | `src/sites/linkedin/` |
 | `src/content/index.ts` and observer lifecycle | `src/application/` |
 | Defaults and migrations in `src/settings/schema.ts` | `src/settings/` |
 | Browser mechanisms in `src/platform/webextension.ts` | `src/platform/` |
@@ -199,11 +202,20 @@ API or packaging difference.
 
 ### Filtering contract
 
-The [extraction record](../src/content/post.ts) separates render and content
-handles, logical identity with its source, observation time, a fingerprint of
-the extracted source fields, and [plain facts](../src/features/linkedin/types.ts).
-The fingerprint is not a post ID or a complete DOM invalidation signal; selector
-evidence and caching belong to #26 and #29. Only facts, settings and a caller
+The [extraction record](../src/sites/linkedin/post.ts) keeps render and content
+handles separate from [plain facts](../src/features/linkedin/types.ts).
+[Post scope](../src/sites/linkedin/scope.ts) excludes comments and quoted cards.
+The post's own commentary remains searchable but is not actor or activity
+metadata. [Identity](../src/sites/linkedin/post-id.ts) reports its source:
+a canonical post URN is strong, an opaque update URL or generated fallback
+is weak. A recognized comment key may encode the owning post URN.
+The content revision fingerprints observations, independent of the clock;
+mutation invalidation and caching belong to #29.
+
+[Classification](../src/features/linkedin/observations.ts) exposes signal
+codes per label without copying raw text into evidence. An unknown container,
+missing metadata and a recognized post with no labels are distinct. Policy
+for uncertainty belongs to #30. Only facts, settings and a caller
 supplied clock enter evaluation. Empty labels mean unclassified. Unknown
 relationships and publication time are null. A timestamp marker can exist even
 when its text is unreadable. Relative ages use the same clock sample for
@@ -258,7 +270,7 @@ WXT imports and concrete adapter imports in shared code. Entrypoints wire
 the adapter; product code depends on contracts. The core imports only core
 code; LinkedIn evaluation can also import the core. `npm run test:core` compiles
 both layers against ES2022 without DOM or ambient browser types and runs
-the decision suite in Node. The application typecheck also checks that
+decision and semantic tests in Node. The application typecheck also checks that
 [DOM-bearing inputs are rejected](../tests/types/decision.ts). Every later PR must state which boundary changed. An exception
 requires an architecture update and a reason; folder moves alone do not satisfy
 the design.

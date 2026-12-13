@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { findPostTargets } from '../../src/content/feed-root';
+import { findPostTargets } from '../../src/sites/linkedin/feed-root';
 import {
   applyPostRendering,
   clearTemporaryReveals
@@ -93,6 +93,9 @@ describe('frozen category and rendering baseline', () => {
       const root = element(`[data-case="${name}"]`);
       const post = features(root);
       expect([...post.facts.labels]).toEqual(expected);
+      for (const label of post.facts.labels) {
+        expect(post.classification.evidence[label]?.length).toBeGreaterThan(0);
+      }
       const config = settings();
       // Every category is enabled for this check; negative fixtures must stay visible.
       for (const category of ALL_CATEGORIES)
@@ -392,22 +395,18 @@ describe('frozen filter semantics', () => {
 });
 
 describe('DOM shapes and identity', () => {
-  it('records comment facts that still leak when comments are inside the feature root (#26)', () => {
+  it('excludes comment signals inside the feature root (#26)', () => {
     loadBaseline('structures.html');
     const post = features(element('#comment-leak'));
-    expect(post.facts.actorNames).toEqual([]);
-    expect(post.facts.profileType).toBe('individual');
-    expect(post.facts.publishedAtMs).toBe(post.observedAtMs - 24 * 3_600_000);
-    expect([...post.facts.labels]).toEqual(['video']);
-    expect(
-      evaluatePost(
-        post,
-        settings({
-          excludeKeywordsAction: 'hide',
-          excludeKeywords: ['comment-only keyword']
-        })
-      ).hide
-    ).toBe(true);
+    expect(post.facts).toMatchObject({
+      actorNames: [], profileType: 'other', publishedAtMs: null, hasTimestamp: false,
+      connectionLevel: null, labels: [], textContent: 'Plain fixture body.'
+    });
+    expect(evaluatePost(post, settings({
+      excludeKeywordsAction: 'hide',
+      excludeKeywords: ['comment-only keyword']
+    })).hide).toBe(false);
+    expect(element('#comment-leak video')).toBeDefined();
   });
 
   it('discovers one outer wrapper, extracts inner facts and hides the whole card', () => {
@@ -481,11 +480,19 @@ describe('DOM shapes and identity', () => {
     expect(edited.contentRevision).not.toBe(first.contentRevision);
   });
 
-  it('records current nested-post media inheritance for review in #26', () => {
+  it('keeps quoted text and video on the nested post, not its parent (#26)', () => {
     loadBaseline('structures.html');
     const post = features(element('#nested-parent'));
     expect(post.identity.postId).toBe('urn:li:activity:2002');
-    expect([...post.facts.labels]).toContain('video');
-    expect(post.facts.textContent).toContain('A quoted fixture post.');
+    expect(post.facts.labels).not.toContain('video');
+    expect(post.facts.textContent).not.toContain('A quoted fixture post.');
+    const child = features(element('#nested-child'));
+    expect(child.identity.postId).toBe('urn:li:activity:2003');
+    expect(child.facts.labels).toContain('video');
+    expect(child.facts.textContent).toContain('A quoted fixture post.');
+    const config = settings();
+    config.categoryActions.video = 'hide';
+    expect(evaluatePost(post, config).hide).toBe(false);
+    expect(evaluatePost(child, config).hide).toBe(true);
   });
 });

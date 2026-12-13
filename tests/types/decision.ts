@@ -1,4 +1,4 @@
-import type { ExtractedPost } from '../../src/content/post';
+import type { ExtractedPost } from '../../src/sites/linkedin/post';
 import type { FilterSettings } from '../../src/features/linkedin/types';
 import { decidePostVisibility } from '../../src/features/linkedin/decision';
 

@@ -1,4 +1,13 @@
-const PRIMARY_ID_ATTRIBUTES = ['data-urn', 'data-id', 'data-activity-urn', 'data-update-id', 'data-occludable-job-id', 'id'] as const;
+import { postScope, type PostScope } from './scope';
+
+const PRIMARY_ID_ATTRIBUTES = [
+  'data-urn',
+  'data-id',
+  'data-activity-urn',
+  'data-update-id',
+  'data-occludable-job-id',
+  'id'
+] as const;
 const STRUCTURAL_ID_SELECTOR = '[data-urn], [data-id], [data-activity-urn], [data-update-id], [data-occludable-job-id]';
 const LINKEDIN_HOST = 'linkedin.com';
 const COMPONENT_KEY_SELECTOR = '[componentkey]';
@@ -9,6 +18,7 @@ export type PostIdSource = 'strong_attr' | 'feed_update_url' | 'componentkey' | 
 export type PostIdentity = {
   postId: string;
   source: PostIdSource;
+  strength: 'strong' | 'weak';
 };
 
 /**
@@ -71,7 +81,10 @@ function extractUrnFromText(value: string): string | null {
 function normalizeUpdateLink(urlLike: string): string | null {
   try {
     const url = new URL(urlLike, 'https://www.linkedin.com');
-    if (!url.pathname.includes('/feed/update/')) {
+    if (
+      !(url.hostname === LINKEDIN_HOST || url.hostname.endsWith('.linkedin.com')) ||
+      !url.pathname.includes('/feed/update/')
+    ) {
       return null;
     }
 
@@ -85,7 +98,10 @@ function normalizeUpdateLink(urlLike: string): string | null {
 function extractUrnFromUpdateUrl(urlLike: string): string | null {
   try {
     const url = new URL(urlLike, 'https://www.linkedin.com');
-    if (!url.pathname.includes('/feed/update/')) {
+    if (
+      !(url.hostname === LINKEDIN_HOST || url.hostname.endsWith('.linkedin.com')) ||
+      !url.pathname.includes('/feed/update/')
+    ) {
       return null;
     }
 
@@ -137,162 +153,114 @@ function normalizeLinkForFallback(urlLike: string): string | null {
   }
 }
 
-function collectScopes(renderRoot: HTMLElement, featureRoot: HTMLElement): HTMLElement[] {
-  return [...new Set([renderRoot, featureRoot])];
+function collectStrongAttributeCandidates(renderRoot: HTMLElement, scope: PostScope): string[] {
+  const nodes = [renderRoot, scope.root, ...scope.all(STRUCTURAL_ID_SELECTOR).slice(0, 20)];
+  return uniqueNonEmpty(nodes.flatMap((node) => PRIMARY_ID_ATTRIBUTES.map((attr) => node.getAttribute(attr))));
 }
 
-function collectStrongAttributeCandidates(renderRoot: HTMLElement, featureRoot: HTMLElement): string[] {
-  const values: Array<string | null> = [];
+function collectFeedUpdateLinks(scope: PostScope): string[] {
+  return uniqueNonEmpty(
+    scope
+      .all<HTMLAnchorElement>('a[href*="/feed/update/"]')
+      .slice(0, 30)
+      .map((anchor) => anchor.href)
+  );
+}
 
-  for (const scope of collectScopes(renderRoot, featureRoot)) {
-    for (const attr of PRIMARY_ID_ATTRIBUTES) {
-      values.push(scope.getAttribute(attr));
-    }
-
-    for (const node of scope.querySelectorAll<HTMLElement>(STRUCTURAL_ID_SELECTOR)) {
-      for (const attr of PRIMARY_ID_ATTRIBUTES) {
-        values.push(node.getAttribute(attr));
-      }
-
-      if (values.length >= 120) {
-        return uniqueNonEmpty(values);
-      }
-    }
+function collectComponentKeyCandidates(renderRoot: HTMLElement, scope: PostScope): string[] {
+  // A replaceable comment key can encode its owning post's URN. Read only
+  // that key as identity evidence, never the comment's content or links.
+  const nodes = [renderRoot, scope.root, ...scope.all(COMPONENT_KEY_SELECTOR).slice(0, 80)];
+  const keys = nodes.map((node) => node.getAttribute('componentkey'));
+  for (const node of scope.root.querySelectorAll('[componentkey*="replaceableComment_"]')) {
+    if (node.parentElement && !scope.owns(node.parentElement)) continue;
+    const key = node.getAttribute('componentkey');
+    if (key?.includes('urn:li:comment:(')) keys.push(key);
+    if (keys.length >= 80) break;
   }
-
-  return uniqueNonEmpty(values);
+  return uniqueNonEmpty(keys);
 }
 
-function collectFeedUpdateLinks(renderRoot: HTMLElement, featureRoot: HTMLElement): string[] {
-  const links: string[] = [];
-
-  for (const scope of collectScopes(renderRoot, featureRoot)) {
-    for (const anchor of scope.querySelectorAll<HTMLAnchorElement>('a[href*="/feed/update/"]')) {
-      links.push(anchor.href);
-      if (links.length >= 30) {
-        return uniqueNonEmpty(links);
-      }
-    }
-  }
-
-  return uniqueNonEmpty(links);
-}
-
-function collectComponentKeyCandidates(renderRoot: HTMLElement, featureRoot: HTMLElement): string[] {
-  const values: Array<string | null> = [];
-
-  for (const scope of collectScopes(renderRoot, featureRoot)) {
-    values.push(scope.getAttribute('componentkey'));
-
-    for (const node of scope.querySelectorAll<HTMLElement>(COMPONENT_KEY_SELECTOR)) {
-      values.push(node.getAttribute('componentkey'));
-      if (values.length >= 80) {
-        return uniqueNonEmpty(values);
-      }
-    }
-  }
-
-  return uniqueNonEmpty(values);
-}
-
-function extractCommentaryText(root: HTMLElement): string {
-  const candidates = [
-    root.querySelector<HTMLElement>('[data-view-name*="commentary"]')?.textContent,
-    root.querySelector<HTMLElement>('[data-view-name*="description"]')?.textContent,
-    root.querySelector<HTMLElement>('p')?.textContent
-  ];
-
-  return normalizeText(firstNonEmpty(candidates) ?? '').slice(0, 360);
-}
-
-function fallbackPayload(renderRoot: HTMLElement, featureRoot: HTMLElement): string {
-  const scope = featureRoot ?? renderRoot;
-
-  const normalizedUpdateLinks = collectFeedUpdateLinks(renderRoot, featureRoot)
-    .map((href) => normalizeUpdateLink(href))
-    .filter((value): value is string => Boolean(value))
-    .slice(0, 6)
-    .join('|');
-
-  const actorSignature = uniqueNonEmpty(
-    [...scope.querySelectorAll<HTMLAnchorElement>('a[href*="/in/"], a[href*="/company/"], a[href*="/school/"], a[href*="/groups/"]')]
+function fallbackPayload(scope: PostScope, links: string[]): string {
+  const { all, first, text } = scope;
+  const updateLinks = links.map(normalizeUpdateLink).filter(Boolean).slice(0, 6).join('|');
+  const actors = uniqueNonEmpty(
+    all<HTMLAnchorElement>('a[href*="/in/"], a[href*="/company/"], a[href*="/school/"], a[href*="/groups/"]')
       .slice(0, 6)
-      .flatMap((link) => [normalizeText(link.textContent ?? ''), normalizeLinkForFallback(link.href)])
+      .flatMap((link) => [normalizeText(text(link)), normalizeLinkForFallback(link.href)])
   ).join('|');
-
-  const timestamp = firstNonEmpty([
-    scope.querySelector('time')?.getAttribute('datetime'),
-    scope.querySelector('time')?.textContent,
-    renderRoot.querySelector('time')?.getAttribute('datetime'),
-    renderRoot.querySelector('time')?.textContent
-  ]);
-
-  const links = uniqueNonEmpty(
-    [...scope.querySelectorAll<HTMLAnchorElement>('a[href]')]
+  const time = first('time');
+  const timestamp = firstNonEmpty([time?.getAttribute('datetime'), text(time)]);
+  const destinations = uniqueNonEmpty(
+    all<HTMLAnchorElement>('a[href]')
       .map((link) => link.href)
       .filter((href) => !isNonUniqueCompanyPostsUrl(href))
-      .map((href) => normalizeLinkForFallback(href))
+      .map(normalizeLinkForFallback)
       .slice(0, 10)
   )
     .sort()
     .join('|');
-
-  const mediaSignature = [
-    scope.querySelectorAll('video').length,
-    scope.querySelectorAll('img').length,
-    scope.querySelectorAll('iframe').length,
-    scope.querySelectorAll('[aria-roledescription="carousel"]').length,
-    scope.querySelectorAll('[data-view-name*="document"]').length
-  ].join(':');
-
-  const heading = normalizeText(
-    firstNonEmpty([
-      scope.querySelector('h1, h2, h3, h4')?.textContent,
-      scope.querySelector('[data-test-id*="actor-name"]')?.textContent,
-      scope.querySelector('[data-view-name*="feed-header-text"]')?.textContent
-    ]) ?? ''
+  const media = ['video', 'img', 'iframe', '[aria-roledescription="carousel"]', '[data-view-name*="document"]']
+    .map((selector) => all(selector).length)
+    .join(':');
+  const firstText = (selectors: string[]) =>
+    normalizeText(firstNonEmpty(selectors.map((selector) => text(first(selector)))) ?? '');
+  const heading = firstText(['h1, h2, h3, h4', '[data-test-id*="actor-name"]', '[data-view-name*="feed-header-text"]']);
+  const commentary = firstText(['[data-view-name*="commentary"]', '[data-view-name*="description"]', 'p']).slice(
+    0,
+    360
   );
-
-  const commentary = extractCommentaryText(scope);
-  const leadText = normalizeText(scope.textContent ?? '').slice(0, 420);
-
-  return [normalizedUpdateLinks, actorSignature, timestamp ?? '', mediaSignature, heading, commentary, links, leadText].join('|');
+  return [
+    updateLinks,
+    actors,
+    timestamp ?? '',
+    media,
+    heading,
+    commentary,
+    destinations,
+    normalizeText(text()).slice(0, 420)
+  ].join('|');
 }
 
 export function derivePostIdentity(renderRoot: HTMLElement, featureRoot: HTMLElement = renderRoot): PostIdentity {
-  const strongAttrCandidates = collectStrongAttributeCandidates(renderRoot, featureRoot);
+  return identifyPost(renderRoot, postScope(featureRoot));
+}
+
+export function identifyPost(renderRoot: HTMLElement, scope: PostScope): PostIdentity {
+  const strongAttrCandidates = collectStrongAttributeCandidates(renderRoot, scope);
   for (const value of strongAttrCandidates) {
     const urn = extractUrnFromText(value);
     if (urn) {
-      return { postId: urn, source: 'strong_attr' };
+      return { postId: urn, strength: 'strong', source: 'strong_attr' };
     }
   }
 
-  const feedUpdateLinks = collectFeedUpdateLinks(renderRoot, featureRoot);
+  const feedUpdateLinks = collectFeedUpdateLinks(scope);
   for (const link of feedUpdateLinks) {
     const urn = extractUrnFromUpdateUrl(link);
     if (urn) {
-      return { postId: urn, source: 'feed_update_url' };
+      return { postId: urn, strength: 'strong', source: 'feed_update_url' };
     }
   }
 
-  const componentKeys = collectComponentKeyCandidates(renderRoot, featureRoot);
+  const componentKeys = collectComponentKeyCandidates(renderRoot, scope);
   for (const key of componentKeys) {
     const urn = extractUrnFromText(key);
     if (urn) {
-      return { postId: urn, source: 'componentkey' };
+      return { postId: urn, strength: 'strong', source: 'componentkey' };
     }
   }
 
   for (const link of feedUpdateLinks) {
     const normalized = normalizeUpdateLink(link);
     if (normalized) {
-      return { postId: normalized, source: 'feed_update_url' };
+      return { postId: normalized, strength: 'weak', source: 'feed_update_url' };
     }
   }
 
   return {
-    postId: `generated:${fnv1aHash(fallbackPayload(renderRoot, featureRoot))}`,
+    postId: `generated:${fnv1aHash(fallbackPayload(scope, feedUpdateLinks))}`,
+    strength: 'weak',
     source: 'fallback_hash'
   };
 }

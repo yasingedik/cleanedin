@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { classifyPost } from '../../src/content/classifier';
 import { extractPostFeatures } from '../../src/content/extractor';
 
 function loadFixture(name: string): HTMLElement {
@@ -20,31 +19,31 @@ function loadFixture(name: string): HTMLElement {
 describe('classifier fixtures', () => {
   it('ad fixture has ad label', () => {
     const post = extractPostFeatures(loadFixture('ad-positive.html'));
-    const result = classifyPost(post);
+    const result = post.classification;
     expect(result.labels.has('ad')).toBe(true);
   });
 
   it('video fixture has video label', () => {
     const post = extractPostFeatures(loadFixture('video-positive.html'));
-    const result = classifyPost(post);
+    const result = post.classification;
     expect(result.labels.has('video')).toBe(true);
   });
 
   it('link fixture has link label', () => {
     const post = extractPostFeatures(loadFixture('link-positive.html'));
-    const result = classifyPost(post);
+    const result = post.classification;
     expect(result.labels.has('link')).toBe(true);
   });
 
   it('unknown fixture has no labels', () => {
     const post = extractPostFeatures(loadFixture('unknown-negative.html'));
-    const result = classifyPost(post);
+    const result = post.classification;
     expect(result.labels.size).toBe(0);
   });
 
   it('following fixture has followed label', () => {
     const post = extractPostFeatures(loadFixture('followed-following-positive.html'));
-    const result = classifyPost(post);
+    const result = post.classification;
     expect(result.labels.has('followed')).toBe(true);
   });
 });

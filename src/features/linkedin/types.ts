@@ -1,29 +1,12 @@
 import type { Decision, FilterAction, ValueFilterAction } from '../../core/filtering';
 
-export type ConnectionLevel = 'following' | 'first' | 'second' | 'third_plus';
-export type ProfileType = 'individual' | 'group' | 'company' | 'other';
+import type { ALL_CATEGORIES, CONNECTION_LEVELS, PROFILE_TYPES } from './definitions';
+
+export type ConnectionLevel = typeof CONNECTION_LEVELS[number];
+export type ProfileType = typeof PROFILE_TYPES[number];
+export type PostCategory = typeof ALL_CATEGORIES[number];
 export type ConnectionLevelActions = Record<ConnectionLevel, FilterAction>;
 export type ProfileTypeActions = Record<ProfileType, FilterAction>;
-
-export type PostCategory =
-  | 'ad'
-  | 'suggested'
-  | 'recommendation'
-  | 'liked'
-  | 'loved'
-  | 'supported'
-  | 'celebrated'
-  | 'funny'
-  | 'insightful'
-  | 'commented'
-  | 'followed'
-  | 'shared'
-  | 'video'
-  | 'poll'
-  | 'image'
-  | 'link'
-  | 'carousel';
-
 export type CategoryActions = Record<PostCategory, FilterAction>;
 
 export interface FilterSettingsSync {

@@ -55,9 +55,10 @@ counts and the tested commit.
 | Place comments inside the selected feature root | Actor names skip comment authors, but comment text/media, timestamp and profile link can affect other extracted facts and decisions | [#26](https://github.com/yasingedik/cleanedin/issues/26), with uncertainty policy in [#30](https://github.com/yasingedik/cleanedin/issues/30) |
 | Embed a quoted post containing video | Parent extraction includes quoted text and classification includes video | [#26](https://github.com/yasingedik/cleanedin/issues/26) |
 
-These tests intentionally pass on the current limitation. The owning issue must
-change the expectation with a documented fix and regression evidence; passing
-these tests is not a claim that the limitations are correct product behavior.
+The table records the original #20 results. In #26 the [baseline tests](../../../tests/fixtures/behavior-baseline.test.ts)
+now require comments and nested cards to leave parent decisions unchanged.
+The quoted post still matches video when evaluated directly. [Adapter fixtures](../../../tests/fixtures/linkedin-adapter.test.ts)
+also check identity, action clusters and commentary. The observation gap remains for #29.
 No pre-existing test failure was observed in the baseline suites.
 
 ## Repeatable performance workload

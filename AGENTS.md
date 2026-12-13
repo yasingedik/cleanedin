@@ -26,8 +26,9 @@ from the target design; planned modules and browser support do not exist yet.
 | Current area | Entry points |
 | --- | --- |
 | Startup and background | `manifest.json` (metadata), `entrypoints/content.ts`, `entrypoints/background.ts`, `entrypoints/popup/` |
-| Feed lifecycle and discovery | `src/content/index.ts`, `feed-root.ts`, `observer.ts`, `post-id.ts` |
-| Extraction and classification | `src/content/extractor.ts`, `post.ts`, `classifier.ts`, `rules/` |
+| Feed lifecycle and extraction orchestration | `src/content/index.ts`, `observer.ts`, `extractor.ts` |
+| LinkedIn DOM, identity and panel mount | `src/sites/linkedin/` |
+| LinkedIn metadata, category definitions and classification | `src/features/linkedin/` |
 | Filtering and explanation priority | `src/core/filtering.ts`, `src/features/linkedin/`, `tests/unit/decision/` |
 | Effects and settings controls | `src/content/render.ts`, `src/popup/` |
 | Extension APIs | `src/platform/contracts.ts`, `src/platform/webextension.ts`, `tests/unit/platform/` |
@@ -59,7 +60,7 @@ Use Node 24 (`.nvmrc`) and `npm ci`. See `docs/ai/README.md` for browser setup.
 
 - `npm run ai:check -- --docs`: harness self-tests and working-diff whitespace.
   Use for documentation-only edits; this does not validate extension behavior.
-- `npm run test:core`: ES-only compile and Node decision tests without browser setup.
+- `npm run test:core`: ES-only compile and Node decision and semantic tests without browser setup.
 - `npm run ai:check`: harness checks, lint, types, unit, fixtures, security, WXT build and generated artifact checks.
 - `npm run ai:check -- --full`: all of the above, component performance baseline, production dependency audit and
   installed Chromium extension E2E. CI runs this profile under Xvfb.

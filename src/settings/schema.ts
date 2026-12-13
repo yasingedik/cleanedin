@@ -13,27 +13,10 @@ import type {
   ValueFilterAction
 } from '../shared/types';
 
-export const SCHEMA_VERSION = 6;
+import { ALL_CATEGORIES, CONNECTION_LEVELS, PROFILE_TYPES } from '../features/linkedin/definitions';
+export { ALL_CATEGORIES };
 
-export const ALL_CATEGORIES = [
-  'ad',
-  'suggested',
-  'recommendation',
-  'liked',
-  'loved',
-  'supported',
-  'celebrated',
-  'funny',
-  'insightful',
-  'commented',
-  'followed',
-  'shared',
-  'video',
-  'poll',
-  'image',
-  'link',
-  'carousel'
-] as const;
+export const SCHEMA_VERSION = 6;
 
 const FILTER_ACTIONS: readonly FilterAction[] = ['show', 'hide'] as const;
 const VALUE_FILTER_ACTIONS: readonly ValueFilterAction[] = ['off', 'hide'] as const;
@@ -41,8 +24,6 @@ const CATEGORY_SET = new Set<PostCategory>(ALL_CATEGORIES);
 const FILTER_ACTION_SET = new Set<FilterAction>(FILTER_ACTIONS);
 const VALUE_FILTER_ACTION_SET = new Set<ValueFilterAction>(VALUE_FILTER_ACTIONS);
 
-const CONNECTION_LEVELS: readonly ConnectionLevel[] = ['following', 'first', 'second', 'third_plus'] as const;
-const PROFILE_TYPES: readonly ProfileType[] = ['individual', 'group', 'company', 'other'] as const;
 const CONNECTION_LEVEL_SET = new Set<ConnectionLevel>(CONNECTION_LEVELS);
 const PROFILE_TYPE_SET = new Set<ProfileType>(PROFILE_TYPES);
 
