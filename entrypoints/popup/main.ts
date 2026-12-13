@@ -1,10 +1,10 @@
 import { createWebExtension, pageStorage } from '../../src/platform/webextension';
 import { startPopup } from '../../src/popup';
-import { createSettingsStorage } from '../../src/shared/storage';
+import { createSettingsRepository } from '../../src/settings/repository';
 
 async function main(): Promise<void> {
   const platform = createWebExtension();
-  await startPopup(createSettingsStorage(platform.storage), pageStorage);
+  await startPopup(createSettingsRepository(platform.storage), pageStorage);
 }
 
 void main().catch((error) => {

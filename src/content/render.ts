@@ -1,4 +1,5 @@
 import type { PageStorage } from '../platform/contracts';
+import { PANEL_LAYOUT_KEY } from '../settings/panel-preferences';
 import type { FilterSettings, PostDecision, PostFeatures } from '../shared/types';
 
 const HIDDEN_CLASS = 'cleanedin-hidden';
@@ -6,7 +7,7 @@ const BADGE_CLASS = 'cleanedin-badge';
 const BADGE_FOR_ATTR = 'data-cleanedin-badge-for';
 const POST_ID_ATTR = 'data-cleanedin-post-id';
 const FLOATING_PANEL_ID = 'cleanedin-floating-options';
-const FLOATING_PANEL_LAYOUT_STORAGE_KEY = 'cleanedin:floating-panel-layout:v1';
+const FLOATING_PANEL_LAYOUT_STORAGE_KEY = PANEL_LAYOUT_KEY;
 const FLOATING_PANEL_POPUP_HEIGHT_ATTR = 'data-cleanedin-popup-height';
 const FLOATING_PANEL_MARGIN = 12;
 const FLOATING_PANEL_DEFAULT_TOP = 84;
@@ -439,7 +440,7 @@ function writeFloatingPanelLayout(preferences: PageStorage, layout: FloatingPane
   try {
     preferences.setItem(FLOATING_PANEL_LAYOUT_STORAGE_KEY, JSON.stringify(layout));
   } catch {
-    // Ignore storage failures in constrained browser contexts.
+    console.warn('[cleanedin] Could not save panel geometry');
   }
 }
 
