@@ -106,7 +106,8 @@ Release steps are documented in `docs/release-checklist.md`.
 
 ## Repository Layout
 
-- `src/background/`: service worker
+- `entrypoints/`: WXT content script, service worker and popup document
+- `wxt.config.ts` and `manifest.json`: MV3 build settings and shared extension metadata
 - `src/content/`: root detection, extraction, classifier, decision engine, rendering
 - `src/popup/`: popup UI + settings persistence
 - `src/shared/`: schema, migrations, storage wrappers, shared types

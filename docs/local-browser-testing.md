@@ -11,7 +11,9 @@ npm ci
 npm run build
 ```
 
-This creates the extension bundle in `dist/`.
+WXT generates the Chromium MV3 manifest and extension in `dist/`.
+The root `manifest.json` supplies shared metadata. Run `npm run test:build`
+to check the generated files before loading them.
 
 ## 2. Load unpacked extension
 
@@ -55,7 +57,9 @@ Optional watch mode:
 npm run dev
 ```
 
-This rebuilds on file changes, but you still need to click **Reload** in the extensions page.
+Load `.output/chrome-mv3-dev/` manually while the WXT server runs. This
+development build includes reload support and differs from production.
+Use `npm run build` and load `dist/` for acceptance tests.
 
 ## 5. Debugging tips
 
