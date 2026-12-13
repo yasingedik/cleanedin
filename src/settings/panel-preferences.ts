@@ -27,24 +27,17 @@ export async function loadPanelPreferences(
   legacy: Pick<PageStorage, 'getItem'>,
   onError: (error: unknown) => void
 ): Promise<PageStorage> {
-  const initial = await local.get([PANEL_LAYOUT_KEY]);
-  let persisted = sanitizeLayout(initial[PANEL_LAYOUT_KEY]);
-  if (!Object.hasOwn(initial, PANEL_LAYOUT_KEY)) {
-    // Null records a completed migration when no valid geometry exists.
-    // If reading legacy storage or writing the replacement fails, retry on
-    // next launch. Retain the legacy value untouched for rollback.
-    let candidate: string | null;
-    try {
-      candidate = sanitizeLayout(legacy.getItem(PANEL_LAYOUT_KEY));
-    } catch (error) {
-      onError(error);
-      throw error;
-    }
-    const latest = await local.get([PANEL_LAYOUT_KEY]);
-    if (Object.hasOwn(latest, PANEL_LAYOUT_KEY)) {
-      persisted = sanitizeLayout(latest[PANEL_LAYOUT_KEY]);
+  const initial = (await local.get([PANEL_LAYOUT_KEY]))[PANEL_LAYOUT_KEY];
+  let persisted = sanitizeLayout(initial);
+  // Some storage implementations include missing keys with value undefined.
+  // A stored empty object marks a completed migration with no usable layout.
+  if (initial === undefined) {
+    const candidate = sanitizeLayout(legacy.getItem(PANEL_LAYOUT_KEY));
+    const latest = (await local.get([PANEL_LAYOUT_KEY]))[PANEL_LAYOUT_KEY];
+    if (latest !== undefined) {
+      persisted = sanitizeLayout(latest);
     } else {
-      await local.set({ [PANEL_LAYOUT_KEY]: candidate });
+      await local.set({ [PANEL_LAYOUT_KEY]: candidate ?? '{}' });
       persisted = candidate;
     }
   }

@@ -96,7 +96,7 @@ export async function launchExtensionSession({ allowLocalhost = true } = {}): Pr
   const extensionId = new URL(serviceWorker.url()).host;
 
   return {
-    context,
+    get context() { return context; },
     extensionId,
     popupUrl: `chrome-extension://${extensionId}/${popupPath}`,
     restart: async () => {

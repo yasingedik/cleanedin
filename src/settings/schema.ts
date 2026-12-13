@@ -103,7 +103,7 @@ export const DEFAULT_LOCAL_SETTINGS: FilterSettingsLocal = {
   schemaVersion: SCHEMA_VERSION
 };
 
-function normalizeSelectedCategories(value: unknown): PostCategory[] | null {
+export function normalizeSelectedCategories(value: unknown): PostCategory[] | null {
   if (!Array.isArray(value)) {
     return null;
   }
@@ -220,7 +220,7 @@ function sanitizeCategoryActions(value: unknown, fallback: CategoryActions): Cat
   return normalized;
 }
 
-function sanitizeConnectionLevels(value: unknown): ConnectionLevel[] {
+export function sanitizeConnectionLevels(value: unknown): ConnectionLevel[] {
   if (!Array.isArray(value)) {
     return [];
   }
@@ -258,7 +258,7 @@ function sanitizeConnectionLevelActions(value: unknown, fallback: ConnectionLeve
   return normalized;
 }
 
-function sanitizeProfileTypes(value: unknown): ProfileType[] {
+export function sanitizeProfileTypes(value: unknown): ProfileType[] {
   if (!Array.isArray(value)) {
     return [];
   }

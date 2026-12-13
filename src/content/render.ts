@@ -7,7 +7,6 @@ const BADGE_CLASS = 'cleanedin-badge';
 const BADGE_FOR_ATTR = 'data-cleanedin-badge-for';
 const POST_ID_ATTR = 'data-cleanedin-post-id';
 const FLOATING_PANEL_ID = 'cleanedin-floating-options';
-const FLOATING_PANEL_LAYOUT_STORAGE_KEY = PANEL_LAYOUT_KEY;
 const FLOATING_PANEL_POPUP_HEIGHT_ATTR = 'data-cleanedin-popup-height';
 const FLOATING_PANEL_MARGIN = 12;
 const FLOATING_PANEL_DEFAULT_TOP = 84;
@@ -420,7 +419,7 @@ function normalizeFloatingPanelLayout(input: Partial<FloatingPanelLayout>): Floa
 
 function readFloatingPanelLayout(preferences: PageStorage): FloatingPanelLayout | null {
   try {
-    const raw = preferences.getItem(FLOATING_PANEL_LAYOUT_STORAGE_KEY);
+    const raw = preferences.getItem(PANEL_LAYOUT_KEY);
     if (!raw) {
       return null;
     }
@@ -438,7 +437,7 @@ function readFloatingPanelLayout(preferences: PageStorage): FloatingPanelLayout 
 
 function writeFloatingPanelLayout(preferences: PageStorage, layout: FloatingPanelLayout): void {
   try {
-    preferences.setItem(FLOATING_PANEL_LAYOUT_STORAGE_KEY, JSON.stringify(layout));
+    preferences.setItem(PANEL_LAYOUT_KEY, JSON.stringify(layout));
   } catch {
     console.warn('[cleanedin] Could not save panel geometry');
   }

@@ -600,7 +600,6 @@ function bindUIEvents(settings: SettingsRepository, preferences: PageStorage): v
       importFile.value = '';
     }
   });
-
 }
 
 export async function startPopup(settings: SettingsRepository, preferences: PageStorage): Promise<void> {

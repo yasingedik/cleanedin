@@ -1,5 +1,8 @@
 import type { FilterSettings, FilterSettingsLocal, FilterSettingsSync } from '../shared/types';
-import { DEFAULT_LOCAL_SETTINGS, DEFAULT_SYNC_SETTINGS, SCHEMA_VERSION, migrateLocalSettings, migrateSyncSettings } from './schema';
+import {
+  DEFAULT_LOCAL_SETTINGS, DEFAULT_SYNC_SETTINGS, SCHEMA_VERSION, migrateLocalSettings, migrateSyncSettings,
+  normalizeSelectedCategories, sanitizeConnectionLevels, sanitizeProfileTypes, sanitizeHiddenNames, sanitizeKeywords
+} from './schema';
 
 export class InvalidSettingsFileError extends SyntaxError {
   constructor() {
@@ -10,8 +13,20 @@ export class InvalidSettingsFileError extends SyntaxError {
 const legacyKeys = ['mode', 'selectedCategories', 'unknownPolicy', 'connectionLevels', 'connectionLevelsAction', 'profileTypes', 'profileTypesAction'];
 const allowedKeys = new Set([...Object.keys(DEFAULT_LOCAL_SETTINGS), ...Object.keys(DEFAULT_SYNC_SETTINGS), ...legacyKeys]);
 const booleanKeys = ['enabled', 'showBadgeOnHidden', 'showInFeedOptionsPanel', 'debug'];
-const listKeys = ['includeKeywords', 'excludeKeywords', 'hiddenNames', 'selectedCategories', 'connectionLevels', 'profileTypes'];
-const mapKeys = ['categoryActions', 'connectionLevelActions', 'profileTypeActions'];
+const lists = {
+  includeKeywords: sanitizeKeywords,
+  excludeKeywords: sanitizeKeywords,
+  hiddenNames: sanitizeHiddenNames,
+  selectedCategories: normalizeSelectedCategories,
+  connectionLevels: sanitizeConnectionLevels,
+  profileTypes: sanitizeProfileTypes
+};
+const mapDefaults = {
+  categoryActions: DEFAULT_SYNC_SETTINGS.categoryActions,
+  connectionLevelActions: DEFAULT_LOCAL_SETTINGS.connectionLevelActions,
+  profileTypeActions: DEFAULT_LOCAL_SETTINGS.profileTypeActions
+};
+const mapKeys = Object.keys(mapDefaults) as Array<keyof typeof mapDefaults>;
 const actionKeys = ['includeKeywordsAction', 'excludeKeywordsAction', 'hiddenNamesAction', 'connectionLevelsAction', 'profileTypesAction'];
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -33,13 +48,28 @@ export function parseSettingsImport(text: string): Record<string, unknown> {
   for (const key of booleanKeys) {
     if (Object.hasOwn(input, key) && typeof input[key] !== 'boolean') throw new InvalidSettingsFileError();
   }
-  for (const key of listKeys) {
-    if (Object.hasOwn(input, key) && !Array.isArray(input[key])) throw new InvalidSettingsFileError();
+  for (const [key, normalize] of Object.entries(lists)) {
+    if (!Object.hasOwn(input, key)) continue;
+    const list = input[key];
+    if (!Array.isArray(list) || (list.length && !normalize(list)?.length)) {
+      throw new InvalidSettingsFileError();
+    }
   }
   for (const key of mapKeys) {
     if (!Object.hasOwn(input, key)) continue;
     const value = input[key];
-    if (!record(value) || Object.values(value).some((entry) => !action(entry))) throw new InvalidSettingsFileError();
+    if (!record(value)) throw new InvalidSettingsFileError();
+    // Canonicalize legacy aliases before combining a partial map with current values.
+    if (key === 'categoryActions') {
+      for (const [alias, name] of [['promoted', 'ad'], ['recommended', 'suggested']]) {
+        if (!Object.hasOwn(value, alias)) continue;
+        if (!Object.hasOwn(value, name)) value[name] = value[alias];
+        delete value[alias];
+      }
+    }
+    if (!Object.keys(value).length || Object.entries(value).some(([name, entry]) =>
+      !Object.hasOwn(mapDefaults[key], name) || !action(entry)
+    )) throw new InvalidSettingsFileError();
   }
   for (const key of actionKeys) {
     if (Object.hasOwn(input, key) && !action(input[key])) throw new InvalidSettingsFileError();
@@ -53,9 +83,16 @@ export function parseSettingsImport(text: string): Record<string, unknown> {
   if (Object.hasOwn(input, 'mode') && input.mode !== 'hide_selected' && input.mode !== 'show_only_selected') {
     throw new InvalidSettingsFileError();
   }
+  for (const [option, selection] of [
+    ['mode', 'selectedCategories'], ['connectionLevelsAction', 'connectionLevels'], ['profileTypesAction', 'profileTypes']
+  ]) {
+    if (Object.hasOwn(input, option) && !Object.hasOwn(input, selection)) throw new InvalidSettingsFileError();
+  }
   if (Object.hasOwn(input, 'ageFilter')) {
     const age = input.ageFilter;
-    if (!record(age)) throw new InvalidSettingsFileError();
+    if (!record(age) || !['maxAgeDays', 'action', 'enabled', 'maxAgeHours'].some((key) => Object.hasOwn(age, key))) {
+      throw new InvalidSettingsFileError();
+    }
     if (Object.hasOwn(age, 'action') && !action(age.action)) throw new InvalidSettingsFileError();
     if (Object.hasOwn(age, 'enabled') && typeof age.enabled !== 'boolean') throw new InvalidSettingsFileError();
     for (const key of ['maxAgeDays', 'maxAgeHours']) {
@@ -76,17 +113,27 @@ export function prepareSettingsImport(
 ): { sync: FilterSettingsSync; local: FilterSettingsLocal } {
   const merged: Record<string, unknown> = { ...current, ...input };
 
+  for (const key of mapKeys) {
+    const map = input[key];
+    if (record(map)) merged[key] = { ...current[key], ...map };
+  }
+  const age = input.ageFilter;
+  if (record(age)) {
+    const next: Record<string, unknown> = { ...current.ageFilter, ...age };
+    if ('maxAgeHours' in age && !('maxAgeDays' in age)) delete next.maxAgeDays;
+    if ('enabled' in age && !('action' in age)) delete next.action;
+    merged.ageFilter = next;
+  }
+
   // Explicit legacy representations must not be masked by existing modern maps.
-  if (!Object.hasOwn(input, 'categoryActions') && (Object.hasOwn(input, 'selectedCategories') || Object.hasOwn(input, 'mode'))) {
+  if (!Object.hasOwn(input, 'categoryActions') && Object.hasOwn(input, 'selectedCategories')) {
     delete merged.categoryActions;
   }
   if (!Object.hasOwn(input, 'connectionLevelActions') && Object.hasOwn(input, 'connectionLevels')) {
     delete merged.connectionLevelActions;
-    if (!Object.hasOwn(input, 'connectionLevelsAction')) delete merged.connectionLevelsAction;
   }
   if (!Object.hasOwn(input, 'profileTypeActions') && Object.hasOwn(input, 'profileTypes')) {
     delete merged.profileTypeActions;
-    if (!Object.hasOwn(input, 'profileTypesAction')) delete merged.profileTypesAction;
   }
   return { sync: migrateSyncSettings(merged), local: migrateLocalSettings(merged) };
 }

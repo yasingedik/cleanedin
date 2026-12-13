@@ -26,8 +26,12 @@ it('preserves every schema 6 setting and does not rewrite an already migrated st
     profileTypeActions: { ...DEFAULT_LOCAL_SETTINGS.profileTypeActions, company: 'hide' },
     ageFilter: { maxAgeDays: 3, action: 'hide' }, debug: true
   } as const;
-  await fakeBrowser.storage.sync.set(sync);
+  await fakeBrowser.storage.sync.set({
+    ...sync, categoryActions: Object.fromEntries(Object.entries(sync.categoryActions).reverse())
+  });
   await fakeBrowser.storage.local.set(local);
+  const syncRemove = vi.spyOn(fakeBrowser.storage.sync, 'remove');
+  const localRemove = vi.spyOn(fakeBrowser.storage.local, 'remove');
   const syncWrite = vi.spyOn(fakeBrowser.storage.sync, 'set');
   const localWrite = vi.spyOn(fakeBrowser.storage.local, 'set');
   const client = repository();
@@ -36,6 +40,8 @@ it('preserves every schema 6 setting and does not rewrite an already migrated st
   expect(await client.getSettings()).toEqual({ ...sync, ...local });
   expect(syncWrite).not.toHaveBeenCalled();
   expect(localWrite).not.toHaveBeenCalled();
+  expect(syncRemove).not.toHaveBeenCalled();
+  expect(localRemove).not.toHaveBeenCalled();
 });
 
 it('retains legacy values after interrupted migration and retries safely', async () => {
@@ -47,6 +53,12 @@ it('retains legacy values after interrupted migration and retries safely', async
   });
   const client = repository();
   const expected = await client.getSettings();
+  expect(expected).toMatchObject({
+    schemaVersion: 6, categoryActions: { ad: 'hide', liked: 'hide' },
+    connectionLevelActions: { first: 'hide' }, profileTypeActions: { company: 'hide' },
+    ageFilter: { maxAgeDays: 2, action: 'hide' }, hiddenNames: ['sample person'],
+    includeKeywords: ['include'], excludeKeywords: ['exclude']
+  });
   vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValueOnce(new Error('quota'));
   await expect(client.initializeStorageDefaults()).rejects.toThrow();
   expect(await fakeBrowser.storage.sync.get()).toHaveProperty('selectedCategories');
@@ -65,6 +77,8 @@ it('rejects malformed imports before writes, preserves partial settings, and rou
   await client.updateLocalSettings({ hiddenNames: ['sample person'] });
   const before = await client.getSettings();
   const invalid = ['null', '[]', '{}', '{', '{"unknown":true}', '{"enabled":"false"}',
+    '{"selectedCategories":["garbage"]}', '{"mode":"hide_selected"}', '{"connectionLevels":["invalid"]}',
+    '{"categoryActions":{"unknown":"hide"}}', '{"ageFilter":{}}', '{"hiddenNames":[null,7]}',
     '{"hiddenNames":null}', '{"ageFilter":{"maxAgeDays":-1}}', '{"schemaVersion":99,"enabled":true}',
     '{"categoryActions":{"ad":"invalid"}}', '{"enabled":true,"excludeKeywords":7}'];
   for (const input of invalid) {
@@ -135,7 +149,7 @@ it('migrates panel geometry once, retains legacy data on failure, and persists l
   const errors = vi.fn();
   vi.spyOn(local, 'set').mockRejectedValueOnce(new Error('quota'));
   await expect(loadPanelPreferences(local, legacy, errors)).rejects.toThrow();
-  expect(await local.get([PANEL_LAYOUT_KEY])).not.toHaveProperty(PANEL_LAYOUT_KEY);
+  expect(await fakeBrowser.storage.local.get()).not.toHaveProperty(PANEL_LAYOUT_KEY);
   const preferences = await loadPanelPreferences(local, legacy, errors);
   expect(preferences.getItem(PANEL_LAYOUT_KEY)).toBe(legacyValue);
   const next = JSON.stringify({ undocked: false, left: 55, top: 65, width: 410, height: 510 });
@@ -146,4 +160,48 @@ it('migrates panel geometry once, retains legacy data on failure, and persists l
   expect(reopened.getItem(PANEL_LAYOUT_KEY)).toBe(next);
   expect(legacy.getItem).toHaveBeenCalledTimes(2);
   expect(await fakeBrowser.storage.sync.get()).not.toHaveProperty(PANEL_LAYOUT_KEY);
+});
+
+it('merges partial imports without resetting other actions or age settings', async () => {
+  const client = repository();
+  await client.importSettings(JSON.stringify({
+    categoryActions: { video: 'hide' }, connectionLevelActions: { first: 'hide' },
+    profileTypeActions: { group: 'hide' }, ageFilter: { maxAgeDays: 3, action: 'hide' }
+  }));
+  await client.importSettings(JSON.stringify({
+    categoryActions: { promoted: 'show' }, connectionLevelActions: { second: 'hide' },
+    profileTypeActions: { company: 'hide' }, ageFilter: { maxAgeDays: 5 }
+  }));
+  expect(await client.getSettings()).toMatchObject({
+    categoryActions: { ad: 'show', video: 'hide' }, connectionLevelActions: { first: 'hide', second: 'hide' },
+    profileTypeActions: { group: 'hide', company: 'hide' }, ageFilter: { maxAgeDays: 5, action: 'hide' }
+  });
+});
+
+it('does not downgrade an unknown newer schema during initialization or import', async () => {
+  const raw = { schemaVersion: 7, hiddenNames: ['example'], futureSetting: true };
+  await fakeBrowser.storage.local.set(raw);
+  const client = repository();
+  await expect(client.initializeStorageDefaults()).rejects.toThrow('newer version');
+  await expect(client.importSettings('{"enabled":false}')).rejects.toThrow('newer version');
+  expect(await fakeBrowser.storage.local.get()).toEqual(raw);
+  expect(await fakeBrowser.storage.sync.get()).toEqual({});
+});
+
+it('marks absent panel geometry once and rolls back failed changes to the last durable layout', async () => {
+  const local = createWebExtension(fakeBrowser).storage.local;
+  const legacy = { getItem: vi.fn(() => null) };
+  const errors = vi.fn();
+  await loadPanelPreferences(local, legacy, errors);
+  const current = await loadPanelPreferences(local, legacy, errors);
+  expect(legacy.getItem).toHaveBeenCalledTimes(1);
+  expect(current.getItem(PANEL_LAYOUT_KEY)).toBeNull();
+  const saved = '{"left":80}';
+  const write = local.set.bind(local);
+  vi.spyOn(local, 'set').mockImplementationOnce(write).mockRejectedValueOnce(new Error('quota'));
+  current.setItem(PANEL_LAYOUT_KEY, saved);
+  current.setItem(PANEL_LAYOUT_KEY, '{"left":90}');
+  await vi.waitFor(() => expect(errors).toHaveBeenCalledTimes(1));
+  expect(current.getItem(PANEL_LAYOUT_KEY)).toBe(saved);
+  expect(await local.get([PANEL_LAYOUT_KEY])).toEqual({ [PANEL_LAYOUT_KEY]: saved });
 });

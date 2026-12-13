@@ -10,21 +10,26 @@ export default defineContentScript({
   runAt: 'document_idle',
   registration: 'manifest',
   cssInjectionMode: 'manifest',
-  async main() {
+  main() {
     const platform = createWebExtension();
     const reportPanelError = (error: unknown) => console.warn('[cleanedin] Panel preferences unavailable:', error);
-    const preferences = await loadPanelPreferences(platform.storage.local, pageStorage, reportPanelError).catch((error) => {
-      reportPanelError(error);
-      // Feed filtering must still work if geometry is inaccessible. No
-      // production writes fall back to LinkedIn page storage.
-      return {
-        getItem: () => null,
-        setItem: () => { throw new Error('Panel preferences unavailable'); }
-      };
-    });
+    // Load geometry only when mounting a panel. A slow or denied legacy read
+    // must not delay feed startup or force a write on a non-feed page.
+    const popupUrl = platform.assetUrl('popup.html');
+    let preferences: ReturnType<typeof loadPanelPreferences> | undefined;
     startContent({
       settings: createSettingsRepository(platform.storage),
-      panel: { popupUrl: platform.assetUrl('popup.html'), preferences }
+      async panel() {
+        preferences ??= loadPanelPreferences(platform.storage.local, pageStorage, reportPanelError)
+          .catch((error) => {
+            reportPanelError(error);
+            return {
+              getItem: () => null,
+              setItem: () => { throw new Error('Panel preferences unavailable'); }
+            };
+          });
+        return { popupUrl, preferences: await preferences };
+      }
     });
   }
 });

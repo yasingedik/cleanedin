@@ -111,7 +111,8 @@ Release steps are documented in `docs/release-checklist.md`.
 - `src/content/`: root detection, extraction, classifier, decision engine, rendering
 - `src/popup/`: popup UI + settings persistence
 - `src/platform/`: extension API contracts and WXT implementation
-- `src/shared/`: schema, migrations, settings storage and shared types
+- `src/settings/`: schema, migrations, import/export, storage and panel preferences
+- `src/shared/`: shared types and compatibility exports
 - `tests/`: unit, fixtures, e2e, and security tests
 - `docs/`: operational documentation
 

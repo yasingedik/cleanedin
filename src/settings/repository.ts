@@ -1,6 +1,7 @@
 import {
   DEFAULT_LOCAL_SETTINGS,
   DEFAULT_SYNC_SETTINGS,
+  SCHEMA_VERSION,
   mergeSettings,
   migrateLocalSettings,
   migrateSyncSettings
@@ -9,32 +10,33 @@ import type { FilterSettings, FilterSettingsLocal, FilterSettingsSync } from '..
 import type { Dispose, ExtensionStorage, StorageValues } from '../platform/contracts';
 import { parseSettingsImport, prepareSettingsImport, serializeSettings } from './import-export';
 
-const SYNC_STORAGE_KEYS = [...Object.keys(DEFAULT_SYNC_SETTINGS), 'mode', 'selectedCategories', 'unknownPolicy'];
-const LOCAL_STORAGE_KEYS = [
-  ...Object.keys(DEFAULT_LOCAL_SETTINGS),
-  'connectionLevels',
-  'connectionLevelsAction',
-  'profileTypes',
-  'profileTypesAction',
-  'mode',
-  'selectedCategories',
-  'unknownPolicy'
-];
 const LEGACY_SYNC_STORAGE_KEYS = ['mode', 'selectedCategories', 'unknownPolicy'];
 const LEGACY_LOCAL_STORAGE_KEYS = [
-  'mode',
-  'selectedCategories',
-  'unknownPolicy',
-  'connectionLevels',
-  'connectionLevelsAction',
-  'profileTypes',
-  'profileTypesAction'
+  'connectionLevels', 'connectionLevelsAction', 'profileTypes', 'profileTypesAction'
+];
+const SYNC_STORAGE_KEYS = [...Object.keys(DEFAULT_SYNC_SETTINGS), ...LEGACY_SYNC_STORAGE_KEYS];
+const LOCAL_STORAGE_KEYS = [
+  ...Object.keys(DEFAULT_LOCAL_SETTINGS), ...LEGACY_LOCAL_STORAGE_KEYS, ...LEGACY_SYNC_STORAGE_KEYS
 ];
 
+function checkVersion(raw: StorageValues): void {
+  if (typeof raw.schemaVersion === 'number' && raw.schemaVersion > SCHEMA_VERSION) {
+    throw new Error('These settings require a newer version of CleanedIn. Update the extension.');
+  }
+}
+
+// Storage can return object properties in a different order. Schema 6 only
+// stores primitives, flat action/age maps and ordered lists of strings.
+function unchanged(previous: unknown, next: unknown): boolean {
+  if (previous === next) return true;
+  if (!previous || !next || typeof previous !== 'object' || typeof next !== 'object') return false;
+  if (Array.isArray(previous) !== Array.isArray(next)) return false;
+  return Object.keys(previous).length === Object.keys(next).length &&
+    Object.entries(next).every(([key, value]) => (previous as StorageValues)[key] === value);
+}
+
 function changedValues(previous: StorageValues, next: StorageValues): StorageValues {
-  return Object.fromEntries(Object.entries(next).filter(([key, value]) =>
-    JSON.stringify(previous[key]) !== JSON.stringify(value)
-  ));
+  return Object.fromEntries(Object.entries(next).filter(([key, value]) => !unchanged(previous[key], value)));
 }
 
 function writeChanged(area: ExtensionStorage['local'], values: StorageValues): Promise<void> {
@@ -52,15 +54,18 @@ export function createSettingsRepository(areas: ExtensionStorage) {
   // writes to another store. The two current settings key sets are disjoint.
   const preferences = areas.sync ?? areas.local;
   const localLegacyKeys = areas.sync
-    ? LEGACY_LOCAL_STORAGE_KEYS
-    : LEGACY_LOCAL_STORAGE_KEYS.filter((key) => !LEGACY_SYNC_STORAGE_KEYS.includes(key));
+    ? [...LEGACY_LOCAL_STORAGE_KEYS, ...LEGACY_SYNC_STORAGE_KEYS]
+    : LEGACY_LOCAL_STORAGE_KEYS;
+  const watchedLocalKeys = new Set(areas.sync ? LOCAL_STORAGE_KEYS : [...LOCAL_STORAGE_KEYS, ...SYNC_STORAGE_KEYS]);
 
   async function getSyncSettings(): Promise<FilterSettingsSync> {
     return migrateSyncSettings(await preferences.get(SYNC_STORAGE_KEYS));
   }
 
   async function getLocalSettings(): Promise<FilterSettingsLocal> {
-    return migrateLocalSettings(await areas.local.get(LOCAL_STORAGE_KEYS));
+    const raw = await areas.local.get(LOCAL_STORAGE_KEYS);
+    checkVersion(raw);
+    return migrateLocalSettings(raw);
   }
 
   async function getSettings(): Promise<FilterSettings> {
@@ -72,6 +77,7 @@ export function createSettingsRepository(areas: ExtensionStorage) {
     const [rawSync, rawLocal] = await Promise.all([
       preferences.get(SYNC_STORAGE_KEYS), areas.local.get(LOCAL_STORAGE_KEYS)
     ]);
+    checkVersion(rawLocal);
     const sync = changedValues(rawSync, { ...migrateSyncSettings(rawSync) });
     const local = changedValues(rawLocal, { ...migrateLocalSettings(rawLocal) });
     // Only write missing/changed values. Never delete legacy keys before both
@@ -81,8 +87,8 @@ export function createSettingsRepository(areas: ExtensionStorage) {
     } else {
       await writeChanged(areas.local, { ...sync, ...local });
     }
-    const syncLegacy = LEGACY_SYNC_STORAGE_KEYS.filter((key) => Object.hasOwn(rawSync, key));
-    const localLegacy = localLegacyKeys.filter((key) => Object.hasOwn(rawLocal, key));
+    const syncLegacy = LEGACY_SYNC_STORAGE_KEYS.filter((key) => rawSync[key] !== undefined);
+    const localLegacy = localLegacyKeys.filter((key) => rawLocal[key] !== undefined);
     await Promise.all([
       syncLegacy.length ? preferences.remove(syncLegacy) : Promise.resolve(),
       localLegacy.length ? areas.local.remove(localLegacy) : Promise.resolve()
@@ -162,9 +168,9 @@ export function createSettingsRepository(areas: ExtensionStorage) {
 
     // Subscribe before reading, and ignore unrelated UI preference changes.
     const unsubscribe = areas.subscribe((changes, area) => {
-      const keys = area === 'sync' ? SYNC_STORAGE_KEYS :
-        areas.sync ? LOCAL_STORAGE_KEYS : [...SYNC_STORAGE_KEYS, ...LOCAL_STORAGE_KEYS];
-      if (Object.keys(changes).some((key) => keys.includes(key))) {
+      if (Object.keys(changes).some((key) =>
+        area === 'sync' ? SYNC_STORAGE_KEYS.includes(key) : watchedLocalKeys.has(key)
+      )) {
         void refresh().catch(() => undefined);
       }
     });
@@ -186,8 +192,7 @@ export function createSettingsRepository(areas: ExtensionStorage) {
     updateLocalSettings,
     importSettings,
     exportSettings,
-    watchSettings,
-    subscribeToStorageChanges: areas.subscribe.bind(areas)
+    watchSettings
   };
 }
 

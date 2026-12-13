@@ -86,7 +86,8 @@ storage. Private lists always stay local. A failed call is an error, never
 a reason to change stores or report a successful save. The settings repository owns schema 6, migration and import/export. A revision-aware
 watch subscribes before reading and discards reads invalidated by intervening
 changes. Panel geometry migrates from LinkedIn page storage to extension local
-storage once, with a durable null marker when no valid geometry exists. The
+storage on first panel mount. A stored `{}` string marks the migration as
+complete if the page had no valid geometry. The
 legacy key is retained for rollback and never written by the new implementation.
 Section state remains in extension-origin localStorage. In-memory browser
 implementations are test inputs only.

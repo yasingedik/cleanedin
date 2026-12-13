@@ -27,7 +27,7 @@ import type { PostTarget } from './feed-root';
 
 interface ContentOptions {
   settings: Pick<SettingsRepository, 'watchSettings'>;
-  panel: PanelOptions;
+  panel(): Promise<PanelOptions>;
 }
 
 const trackedRoots = new Set<HTMLElement>();
@@ -65,7 +65,11 @@ function isExactLinkedInFeedUrl(urlLike = window.location.href): boolean {
 
 function syncFloatingOptionsPanelVisibility(options: ContentOptions): void {
   if (isExactLinkedInFeedUrl() && activeSettings.showInFeedOptionsPanel) {
-    ensureFloatingOptionsPanel(options.panel);
+    void options.panel().then((panel) => {
+      if (isExactLinkedInFeedUrl() && activeSettings.showInFeedOptionsPanel) {
+        ensureFloatingOptionsPanel(panel);
+      }
+    }).catch((error) => console.warn('[cleanedin] Could not mount options panel', error));
     return;
   }
 
