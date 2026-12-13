@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { derivePostIdentity, derivePostId } from '../../../src/content/post-id';
+import { derivePostIdentity, derivePostId } from '../../../src/sites/linkedin/post-id';
 
 function createRoot(markup: string): HTMLElement {
   const container = document.createElement('div');

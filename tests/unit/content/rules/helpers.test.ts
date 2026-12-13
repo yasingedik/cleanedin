@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { hasExternalLink } from '../../../../src/content/rules/helpers';
+import { hasExternalLink } from '../../../../src/features/linkedin/classifier';
+import { observePost } from '../../../../src/sites/linkedin/observations';
+import { postScope } from '../../../../src/sites/linkedin/scope';
+
 function buildPostWithLinks(links: string[]) {
-  return { links };
+  const root = document.createElement('article');
+  for (const href of links) {
+    const link = document.createElement('a');
+    link.href = href;
+    root.append(link);
+  }
+  return observePost(postScope(root)).linkHosts;
 }
 
 describe('rules/helpers hasExternalLink', () => {

@@ -1,6 +1,6 @@
 import { defineConfig, configDefaults } from 'vitest/config';
 
-const decisions = 'tests/unit/decision/**/*.test.ts';
+const decisions = 'tests/unit/{decision,linkedin}/**/*.test.ts';
 
 export default defineConfig({
   test: {

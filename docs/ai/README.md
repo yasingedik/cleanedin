@@ -113,7 +113,7 @@ The harness runs the previously omitted security suite. Issue #20 adds
 `npm run test:build` checks the manifest, static injection and popup resources
 before installed tests. Other target builds stay under `.output/`.
 Use `npm run test:core` for focused filtering changes. Both quick and full
-run `npm run typecheck:core` and run the Node decision project as part of
+run `npm run typecheck:core` and run the Node decision and semantic tests as part of
 `npm test`. Only the extension project loads jsdom and the browser setup.
 `tests/types/decision.ts` is checked by the regular TypeScript pass.
 

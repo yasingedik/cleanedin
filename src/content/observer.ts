@@ -1,4 +1,4 @@
-import { findNearestPostRoot, findPostRoots, isPostRootNode } from './feed-root';
+import { findNearestPostRoot, findPostRoots, isPostRootNode } from '../sites/linkedin/feed-root';
 
 type ObserverOptions = {
   getRoot: () => HTMLElement | null;

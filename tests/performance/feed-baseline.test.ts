@@ -8,7 +8,7 @@ import { expect, it, vi } from 'vitest';
 import {
   findNearestPostTarget,
   findPostTargets
-} from '../../src/content/feed-root';
+} from '../../src/sites/linkedin/feed-root';
 import { FeedObserver } from '../../src/content/observer';
 import {
   applyPostRendering,

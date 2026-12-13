@@ -1,16 +1,18 @@
-import { classifyPost } from './classifier';
 import { decidePostVisibility } from '../features/linkedin/decision';
 import { extractPostFeatures } from './extractor';
 import {
+  type PostTarget,
   findNearestPostTarget,
-  findPostTargets,
-  findNearestPostRoot,
+  findActionClusterSeedRoots,
+  selectTopTargets,
+  collectVisiblePostRoots,
+  isExactLinkedInFeedUrl,
   getPostRootSelectorCounts,
   isSupportedFeedPath,
   resolveFeedRoot,
   watchFeedRootAvailability,
   watchRouteChanges
-} from './feed-root';
+} from '../sites/linkedin/feed-root';
 import { FeedObserver } from './observer';
 import {
   applyPostRendering,
@@ -23,7 +25,6 @@ import {
 import { DEFAULT_LOCAL_SETTINGS, DEFAULT_SYNC_SETTINGS } from '../settings/schema';
 import type { SettingsRepository, SettingsWatch } from '../settings/repository';
 import type { FilterSettings } from '../shared/types';
-import type { PostTarget } from './feed-root';
 
 interface ContentOptions {
   settings: Pick<SettingsRepository, 'watchSettings'>;
@@ -51,15 +52,6 @@ let activeSettings: FilterSettings = {
 function debugLog(...args: unknown[]): void {
   if (activeSettings.debug) {
     console.debug('[cleanedin]', ...args);
-  }
-}
-
-function isExactLinkedInFeedUrl(urlLike = window.location.href): boolean {
-  try {
-    const parsed = new URL(urlLike);
-    return parsed.hostname === 'www.linkedin.com' && parsed.pathname === '/feed/';
-  } catch {
-    return window.location.hostname === 'www.linkedin.com' && window.location.pathname === '/feed/';
   }
 }
 
@@ -98,23 +90,21 @@ function evaluatePostTarget(target: PostTarget): void {
 
   const nowMs = Date.now();
   const post = extractPostFeatures(target.renderRoot, target.featureRoot, nowMs);
-  const { facts, identity, handle } = post;
-  const result = classifyPost(post);
-  facts.labels = [...result.labels];
+  const { facts, identity, classification } = post;
 
   const decision = decidePostVisibility(facts, activeSettings, nowMs);
   applyPostRendering(post, decision, activeSettings);
 
   if (activeSettings.debug) {
-    root.setAttribute('data-cleanedin-labels', [...result.labels].join(','));
-    root.setAttribute('data-cleanedin-confidence', result.confidence);
+    root.setAttribute('data-cleanedin-labels', facts.labels.join(','));
+    root.setAttribute('data-cleanedin-confidence', classification.confidence);
     root.setAttribute('data-cleanedin-decision', decision.hide ? 'hide' : 'show');
     root.setAttribute('data-cleanedin-reasons', decision.reasons.map((reason) => reason.kind).join(','));
     root.setAttribute('data-cleanedin-connection-level', facts.connectionLevel ?? '');
     root.setAttribute('data-cleanedin-profile-type', facts.profileType ?? '');
     root.setAttribute('data-cleanedin-actor-names', facts.actorNames.join('|'));
     root.setAttribute('data-cleanedin-post-id-source', identity.source);
-    root.setAttribute('data-cleanedin-feature-root', handle.contentRoot.getAttribute('data-view-name') ?? '');
+    root.setAttribute('data-cleanedin-feature-root', post.featureView);
     if (facts.publishedAtMs !== null) {
       root.setAttribute('data-cleanedin-age-days', ((nowMs - facts.publishedAtMs) / 86_400_000).toFixed(2));
     } else {
@@ -127,33 +117,6 @@ function updateObservedPostsDiagnostics(newRootsCount: number): void {
   observedPostsCount += newRootsCount;
   window.__cleanedin_observed_posts = observedPostsCount;
   document.documentElement?.setAttribute('data-cleanedin-observed-posts', String(observedPostsCount));
-}
-
-function selectTopTargets(targets: PostTarget[]): PostTarget[] {
-  const byRoot = new Map<HTMLElement, PostTarget>();
-  for (const target of targets) {
-    if (!target.renderRoot.isConnected) {
-      continue;
-    }
-
-    const existing = byRoot.get(target.renderRoot);
-    if (!existing) {
-      byRoot.set(target.renderRoot, target);
-      continue;
-    }
-
-    const existingHasFeature = existing.featureRoot !== existing.renderRoot;
-    const incomingHasFeature = target.featureRoot !== target.renderRoot;
-    if (!existingHasFeature && incomingHasFeature) {
-      byRoot.set(target.renderRoot, target);
-    }
-  }
-
-  const uniqueTargets = [...byRoot.values()];
-  return uniqueTargets.filter(
-    (target) =>
-      !uniqueTargets.some((candidate) => candidate !== target && candidate.renderRoot.contains(target.renderRoot))
-  );
 }
 
 function processObservedRoots(roots: HTMLElement[]): void {
@@ -184,35 +147,6 @@ function reevaluateAllTrackedPosts(): void {
     trackedRoots.add(target.renderRoot);
     evaluatePostTarget(target);
   }
-}
-
-function collectVisiblePostRoots(): HTMLElement[] {
-  const scopes = new Set<ParentNode>();
-  const observerRoot = resolveObserverRoot();
-  if (observerRoot) {
-    scopes.add(observerRoot);
-  }
-
-  const feedRoot = resolveFeedRoot(document);
-  if (feedRoot) {
-    scopes.add(feedRoot);
-  }
-
-  const main = document.querySelector('main');
-  if (main) {
-    scopes.add(main);
-  }
-
-  scopes.add(document);
-
-  const targets: PostTarget[] = [];
-  for (const scope of scopes) {
-    targets.push(...findPostTargets(scope));
-  }
-
-  return selectTopTargets(targets)
-    .map((target) => target.renderRoot)
-    .filter((root) => root.isConnected);
 }
 
 function resolveObserverRoot(): HTMLElement | null {
@@ -268,59 +202,6 @@ function clearStartupSettingsSyncTimer(): void {
     window.clearTimeout(startupSettingsSyncTimer);
     startupSettingsSyncTimer = null;
   }
-}
-
-function findActionClusterSeedRoots(): HTMLElement[] {
-  const scope = document.querySelector('main') ?? document.body ?? document.documentElement;
-  if (!scope) {
-    return [];
-  }
-
-  const roots = new Set<HTMLElement>();
-  const buttons = scope.querySelectorAll<HTMLButtonElement>('button');
-
-  for (const button of buttons) {
-    if (button.closest('.cleanedin-badge, [data-cleanedin-ui="1"]')) {
-      continue;
-    }
-
-    const nearestRoot = findNearestPostRoot(button);
-    const fallbackRoot = button.closest<HTMLElement>('article, [role="article"], li');
-    const candidate = nearestRoot ?? fallbackRoot;
-    if (!candidate || !candidate.isConnected) {
-      continue;
-    }
-
-    if (candidate.classList.contains('cleanedin-badge') || candidate.closest('.cleanedin-badge')) {
-      continue;
-    }
-
-    if (!nearestRoot) {
-      const hasStructuralIdentity =
-        candidate.hasAttribute('data-urn') ||
-        candidate.hasAttribute('data-id') ||
-        candidate.hasAttribute('data-activity-urn') ||
-        candidate.hasAttribute('data-update-id') ||
-        candidate.hasAttribute('data-occludable-job-id') ||
-        candidate.matches('article, [role="article"]');
-      if (!hasStructuralIdentity) {
-        continue;
-      }
-    }
-
-    const textLength = (candidate.textContent ?? '').trim().length;
-    const buttonCount = candidate.querySelectorAll('button').length;
-    if (textLength < 120 || buttonCount < 3) {
-      continue;
-    }
-
-    roots.add(candidate);
-    if (roots.size >= 300) {
-      break;
-    }
-  }
-
-  return [...roots];
 }
 
 function scheduleBodyFallbackSeeding(): void {
@@ -438,7 +319,7 @@ function applySettingsAndReevaluate(options: ContentOptions, snapshot: FilterSet
       hiddenRoot.removeAttribute('data-cleanedin-hidden');
     }
     clearAllHiddenBadges();
-    for (const root of collectVisiblePostRoots()) {
+    for (const root of collectVisiblePostRoots(resolveObserverRoot())) {
       trackedRoots.add(root);
     }
     reevaluateAllTrackedPosts();
