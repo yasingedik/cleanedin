@@ -109,7 +109,8 @@ Release steps are documented in `docs/release-checklist.md`.
 
 - `entrypoints/`: WXT content script, service worker and popup document
 - `wxt.config.ts` and `manifest.json`: MV3 build settings and shared extension metadata
-- `src/content/`: feed lifecycle, extraction orchestration and rendering
+- `src/content/`: feed lifecycle, extraction orchestration and panel layout
+- `src/ui/`: post visibility, hidden badges and temporary reveals
 - `src/sites/linkedin/`: feed discovery, scoped DOM observations, post identity and panel placement
 - `src/core/`: generic text, time and decision helpers
 - `src/features/linkedin/`: metadata, category rules, evidence, filter predicates and typed reasons

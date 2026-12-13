@@ -1,14 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  applyPostRendering,
-  clearAllHiddenBadges,
-  clearTemporaryReveals,
-  ensureFloatingOptionsPanel,
-  removeFloatingOptionsPanel
-} from '../../../src/content/render';
+import { PostEffects } from '../../../src/ui/post-effects';
+import { ensureFloatingOptionsPanel, removeFloatingOptionsPanel } from '../../../src/content/panel';
 import { extractPostFeatures } from '../../../src/content/extractor';
 import { ALL_CATEGORIES } from '../../../src/shared/schema';
 import type { CategoryActions, FilterSettings, PostDecision, DecisionReason } from '../../../src/shared/types';
+
+const effects = new PostEffects(extractPostFeatures);
 
 const FLOATING_PANEL_LAYOUT_STORAGE_KEY = 'cleanedin:floating-panel-layout:v1';
 const localStorageState = new Map<string, string>();
@@ -70,12 +67,11 @@ const settings: FilterSettings = {
 
 const hideDecision = hidden({ kind: 'category_match', category: 'ad' });
 
-function buildPost(postId = 'urn:li:activity:test') {
+function buildPost(postId = 'urn:li:activity:27000') {
   const root = document.createElement('article');
   root.setAttribute('data-urn', postId);
   document.body.appendChild(root);
   const post = extractPostFeatures(root);
-  post.identity.postId = postId;
   post.facts.labels = ['ad'];
   return post;
 }
@@ -98,18 +94,17 @@ function mockElementRect(element: HTMLElement, width: number, height = 400): voi
 }
 
 afterEach(() => {
-  clearTemporaryReveals();
-  clearAllHiddenBadges();
+  effects.dispose();
   removeFloatingOptionsPanel();
   localStorageState.delete(FLOATING_PANEL_LAYOUT_STORAGE_KEY);
   document.body.innerHTML = '';
 });
 
 describe('render temporary reveal lifecycle', () => {
-  it('resets temporary reveal when clearTemporaryReveals is called', () => {
+  it('resets temporary reveal on route disposal', () => {
     const post = buildPost();
 
-    applyPostRendering(post, hideDecision, settings);
+    effects.render(post, hideDecision, settings);
     expect(post.handle.root.classList.contains('cleanedin-hidden')).toBe(true);
     expect(document.querySelector('.cleanedin-badge span')?.textContent).toBe('Post hidden: ads/promoted');
 
@@ -117,11 +112,11 @@ describe('render temporary reveal lifecycle', () => {
     expect(badgeButton).not.toBeNull();
     badgeButton?.click();
 
-    applyPostRendering(post, hideDecision, settings);
+    effects.render(post, hideDecision, settings);
     expect(post.handle.root.classList.contains('cleanedin-hidden')).toBe(false);
 
-    clearTemporaryReveals();
-    applyPostRendering(post, hideDecision, settings);
+    effects.dispose();
+    effects.render(post, hideDecision, settings);
     expect(post.handle.root.classList.contains('cleanedin-hidden')).toBe(true);
 
     post.handle.root.remove();
@@ -134,7 +129,7 @@ describe('render temporary reveal lifecycle', () => {
 
     const decision = hidden({ kind: 'category_match', category: 'liked' });
 
-    applyPostRendering(post, decision, settings);
+    effects.render(post, decision, settings);
     expect(document.querySelector('.cleanedin-badge span')?.textContent).toBe('Post hidden: liked by Sample Person');
 
     post.handle.root.remove();
@@ -146,7 +141,7 @@ describe('render temporary reveal lifecycle', () => {
 
     const decision = hidden({ kind: 'connection_level_match', matchedConnectionLevel: 'following' });
 
-    applyPostRendering(post, decision, settings);
+    effects.render(post, decision, settings);
     expect(document.querySelector('.cleanedin-badge span')?.textContent).toBe('Post hidden (following)');
 
     post.handle.root.remove();
@@ -157,12 +152,12 @@ describe('render temporary reveal lifecycle', () => {
 
     const keywordDecision = hidden({ kind: 'exclude_keyword_match', matchedKeyword: 'crypto' });
 
-    applyPostRendering(post, keywordDecision, settings);
+    effects.render(post, keywordDecision, settings);
     expect(document.querySelector('.cleanedin-badge span')?.textContent).toBe('Post hidden (keyword: "crypto")');
 
     const nameDecision = hidden({ kind: 'hidden_name_match', matchedName: 'acme inc' });
 
-    applyPostRendering(post, nameDecision, settings);
+    effects.render(post, nameDecision, settings);
     expect(document.querySelector('.cleanedin-badge span')?.textContent).toBe('Post hidden (name: Acme Inc)');
 
     post.handle.root.remove();
@@ -171,8 +166,8 @@ describe('render temporary reveal lifecycle', () => {
   it('keeps a single badge per hidden post across repeated renders', () => {
     const post = buildPost();
 
-    applyPostRendering(post, hideDecision, settings);
-    applyPostRendering(post, hideDecision, settings);
+    effects.render(post, hideDecision, settings);
+    effects.render(post, hideDecision, settings);
 
     expect(document.querySelectorAll('.cleanedin-badge').length).toBe(1);
     expect(post.handle.root.classList.contains('cleanedin-hidden')).toBe(true);
@@ -181,21 +176,21 @@ describe('render temporary reveal lifecycle', () => {
   });
 
   it('removes stale orphan badge when a post rerenders with the same post id', () => {
-    const firstPost = buildPost('urn:li:activity:rerender');
-    applyPostRendering(firstPost, hideDecision, settings);
+    const firstPost = buildPost('urn:li:activity:27002');
+    effects.render(firstPost, hideDecision, settings);
     expect(document.querySelectorAll('.cleanedin-badge').length).toBe(1);
 
     firstPost.handle.root.remove();
 
     const rerenderedRoot = document.createElement('article');
-    rerenderedRoot.setAttribute('data-urn', 'urn:li:activity:rerender');
+    rerenderedRoot.setAttribute('data-urn', 'urn:li:activity:27002');
     document.body.appendChild(rerenderedRoot);
     const secondPost = {
       ...firstPost,
       handle: { root: rerenderedRoot, contentRoot: rerenderedRoot }
     };
 
-    applyPostRendering(secondPost, hideDecision, settings);
+    effects.render(secondPost, hideDecision, settings);
 
     const badges = document.querySelectorAll<HTMLElement>('.cleanedin-badge');
     expect(badges.length).toBe(1);
@@ -205,8 +200,8 @@ describe('render temporary reveal lifecycle', () => {
   });
 
   it('preserves show once reveal across rerender for the same logical post id', () => {
-    const firstPost = buildPost('urn:li:activity:show-once');
-    applyPostRendering(firstPost, hideDecision, settings);
+    const firstPost = buildPost('urn:li:activity:27001');
+    effects.render(firstPost, hideDecision, settings);
     const badgeButton = document.querySelector<HTMLButtonElement>('.cleanedin-badge button');
     expect(badgeButton).not.toBeNull();
     badgeButton?.click();
@@ -215,18 +210,18 @@ describe('render temporary reveal lifecycle', () => {
     firstPost.handle.root.remove();
 
     const rerenderedRoot = document.createElement('article');
-    rerenderedRoot.setAttribute('data-urn', 'urn:li:activity:show-once');
+    rerenderedRoot.setAttribute('data-urn', 'urn:li:activity:27001');
     document.body.appendChild(rerenderedRoot);
     const secondPost = {
       ...firstPost,
       handle: { root: rerenderedRoot, contentRoot: rerenderedRoot }
     };
 
-    applyPostRendering(secondPost, hideDecision, settings);
+    effects.render(secondPost, hideDecision, settings);
     expect(rerenderedRoot.classList.contains('cleanedin-hidden')).toBe(false);
 
-    clearTemporaryReveals();
-    applyPostRendering(secondPost, hideDecision, settings);
+    effects.dispose();
+    effects.render(secondPost, hideDecision, settings);
     expect(rerenderedRoot.classList.contains('cleanedin-hidden')).toBe(true);
 
     rerenderedRoot.remove();

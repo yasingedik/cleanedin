@@ -1,4 +1,5 @@
 import { decidePostVisibility } from '../features/linkedin/decision';
+import { extractPostObservations } from '../sites/linkedin/extractor';
 import { extractPostFeatures } from './extractor';
 import {
   type PostTarget,
@@ -14,14 +15,8 @@ import {
   watchRouteChanges
 } from '../sites/linkedin/feed-root';
 import { FeedObserver } from './observer';
-import {
-  applyPostRendering,
-  clearAllHiddenBadges,
-  clearTemporaryReveals,
-  ensureFloatingOptionsPanel,
-  type PanelOptions,
-  removeFloatingOptionsPanel
-} from './render';
+import { PostEffects } from '../ui/post-effects';
+import { ensureFloatingOptionsPanel, type PanelOptions, removeFloatingOptionsPanel } from './panel';
 import { DEFAULT_LOCAL_SETTINGS, DEFAULT_SYNC_SETTINGS } from '../settings/schema';
 import type { SettingsRepository, SettingsWatch } from '../settings/repository';
 import type { FilterSettings } from '../shared/types';
@@ -31,7 +26,14 @@ interface ContentOptions {
   panel(): Promise<PanelOptions>;
 }
 
-const trackedRoots = new Set<HTMLElement>();
+function createPostEffects() {
+  return new PostEffects((root) => {
+    const target = resolvePostTargetForRoot(root);
+    return extractPostObservations(target.renderRoot, target.featureRoot);
+  });
+}
+
+let effects = createPostEffects();
 let observedPostsCount = 0;
 let useBodyRootFallback = false;
 
@@ -57,11 +59,14 @@ function debugLog(...args: unknown[]): void {
 
 function syncFloatingOptionsPanelVisibility(options: ContentOptions): void {
   if (isExactLinkedInFeedUrl() && activeSettings.showInFeedOptionsPanel) {
-    void options.panel().then((panel) => {
-      if (isExactLinkedInFeedUrl() && activeSettings.showInFeedOptionsPanel) {
-        ensureFloatingOptionsPanel(panel);
-      }
-    }).catch((error) => console.warn('[cleanedin] Could not mount options panel', error));
+    void options
+      .panel()
+      .then((panel) => {
+        if (isExactLinkedInFeedUrl() && activeSettings.showInFeedOptionsPanel) {
+          ensureFloatingOptionsPanel(panel);
+        }
+      })
+      .catch((error) => console.warn('[cleanedin] Could not mount options panel', error));
     return;
   }
 
@@ -84,7 +89,7 @@ function resolvePostTargetForRoot(root: HTMLElement): PostTarget {
 function evaluatePostTarget(target: PostTarget): void {
   const root = target.renderRoot;
   if (!root.isConnected) {
-    trackedRoots.delete(root);
+    effects.release(root);
     return;
   }
 
@@ -93,24 +98,24 @@ function evaluatePostTarget(target: PostTarget): void {
   const { facts, identity, classification } = post;
 
   const decision = decidePostVisibility(facts, activeSettings, nowMs);
-  applyPostRendering(post, decision, activeSettings);
-
-  if (activeSettings.debug) {
-    root.setAttribute('data-cleanedin-labels', facts.labels.join(','));
-    root.setAttribute('data-cleanedin-confidence', classification.confidence);
-    root.setAttribute('data-cleanedin-decision', decision.hide ? 'hide' : 'show');
-    root.setAttribute('data-cleanedin-reasons', decision.reasons.map((reason) => reason.kind).join(','));
-    root.setAttribute('data-cleanedin-connection-level', facts.connectionLevel ?? '');
-    root.setAttribute('data-cleanedin-profile-type', facts.profileType ?? '');
-    root.setAttribute('data-cleanedin-actor-names', facts.actorNames.join('|'));
-    root.setAttribute('data-cleanedin-post-id-source', identity.source);
-    root.setAttribute('data-cleanedin-feature-root', post.featureView);
-    if (facts.publishedAtMs !== null) {
-      root.setAttribute('data-cleanedin-age-days', ((nowMs - facts.publishedAtMs) / 86_400_000).toFixed(2));
-    } else {
-      root.removeAttribute('data-cleanedin-age-days');
-    }
-  }
+  const diagnostics = activeSettings.debug
+    ? {
+        'data-cleanedin-labels': facts.labels.join(','),
+        'data-cleanedin-confidence': classification.confidence,
+        'data-cleanedin-decision': decision.hide ? 'hide' : 'show',
+        'data-cleanedin-reasons': decision.reasons.map((reason) => reason.kind).join(','),
+        'data-cleanedin-connection-level': facts.connectionLevel ?? '',
+        'data-cleanedin-profile-type': facts.profileType ?? '',
+        'data-cleanedin-post-id-source': identity.source,
+        'data-cleanedin-feature-root': post.featureView,
+        ...(facts.publishedAtMs === null
+          ? {}
+          : {
+              'data-cleanedin-age-days': ((nowMs - facts.publishedAtMs) / 86_400_000).toFixed(2)
+            })
+      }
+    : undefined;
+  effects.render(post, decision, activeSettings, diagnostics);
 }
 
 function updateObservedPostsDiagnostics(newRootsCount: number): void {
@@ -124,29 +129,18 @@ function processObservedRoots(roots: HTMLElement[]): void {
   const topTargets = selectTopTargets(targets);
   updateObservedPostsDiagnostics(topTargets.length);
   for (const target of topTargets) {
-    trackedRoots.add(target.renderRoot);
     evaluatePostTarget(target);
   }
 }
 
 function reevaluateAllTrackedPosts(): void {
-  const nextTargets: PostTarget[] = [];
-
-  for (const root of [...trackedRoots]) {
-    if (!root.isConnected) {
-      trackedRoots.delete(root);
-      continue;
-    }
-
-    nextTargets.push(resolvePostTargetForRoot(root));
+  const roots = new Set([...effects.roots(), ...collectVisiblePostRoots(resolveObserverRoot())]);
+  const targets = selectTopTargets([...roots].filter((root) => root.isConnected).map(resolvePostTargetForRoot));
+  const retained = new Set(targets.map((target) => target.renderRoot));
+  for (const root of effects.roots()) {
+    if (!retained.has(root)) effects.release(root);
   }
-
-  trackedRoots.clear();
-
-  for (const target of selectTopTargets(nextTargets)) {
-    trackedRoots.add(target.renderRoot);
-    evaluatePostTarget(target);
-  }
+  for (const target of targets) evaluatePostTarget(target);
 }
 
 function resolveObserverRoot(): HTMLElement | null {
@@ -170,9 +164,8 @@ function ensureObserver(): FeedObserver {
 
   observer = new FeedObserver({
     getRoot: () => resolveObserverRoot(),
-    onPosts: (roots) => {
-      processObservedRoots(roots);
-    }
+    onPosts: processObservedRoots,
+    onRemoval: (subtree) => effects.releaseSubtree(subtree)
   });
 
   return observer;
@@ -314,14 +307,6 @@ function applySettingsAndReevaluate(options: ContentOptions, snapshot: FilterSet
 
     syncFloatingOptionsPanelVisibility(options);
 
-    for (const hiddenRoot of document.querySelectorAll<HTMLElement>('.cleanedin-hidden[data-cleanedin-hidden="true"]')) {
-      hiddenRoot.classList.remove('cleanedin-hidden');
-      hiddenRoot.removeAttribute('data-cleanedin-hidden');
-    }
-    clearAllHiddenBadges();
-    for (const root of collectVisiblePostRoots(resolveObserverRoot())) {
-      trackedRoots.add(root);
-    }
     reevaluateAllTrackedPosts();
   } catch (error) {
     console.error('[cleanedin] failed to refresh settings', error);
@@ -335,14 +320,13 @@ async function refreshSettingsAndReevaluate(): Promise<void> {
 
 function resetRouteState(): void {
   observer?.stop();
-  trackedRoots.clear();
+  effects.dispose();
+  effects = createPostEffects();
   observedPostsCount = 0;
   updateObservedPostsDiagnostics(0);
   clearNoPostsFallbackTimer();
   clearBodyFallbackSeedTimer();
   clearStartupSettingsSyncTimer();
-  clearAllHiddenBadges();
-  clearTemporaryReveals();
   removeFloatingOptionsPanel();
   stopWaitingForFeedRoot();
 }
@@ -431,6 +415,7 @@ export function startContent(options: ContentOptions): void {
 
   window.addEventListener('beforeunload', () => {
     observer?.stop();
+    effects.dispose();
     stopRouteWatcher?.();
     settingsWatch?.dispose();
     stopWaitingForFeedRoot();

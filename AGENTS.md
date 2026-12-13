@@ -30,7 +30,8 @@ from the target design; planned modules and browser support do not exist yet.
 | LinkedIn DOM, identity and panel mount | `src/sites/linkedin/` |
 | LinkedIn metadata, category definitions and classification | `src/features/linkedin/` |
 | Filtering and explanation priority | `src/core/filtering.ts`, `src/features/linkedin/`, `tests/unit/decision/` |
-| Effects and settings controls | `src/content/render.ts`, `src/popup/` |
+| Post effects and temporary reveals | `src/ui/post-effects.ts`, `src/ui/hidden-badge.ts` |
+| Panel and settings controls | `src/content/panel.ts`, `src/popup/` |
 | Extension APIs | `src/platform/contracts.ts`, `src/platform/webextension.ts`, `tests/unit/platform/` |
 | Settings commands and background writer | `src/settings/commands.ts`, `src/settings/patch.ts`, `tests/e2e/settings-writer.spec.ts` |
 | Preferences and migrations | `src/settings/schema.ts`, `repository.ts`, `import-export.ts`, `panel-preferences.ts` |
