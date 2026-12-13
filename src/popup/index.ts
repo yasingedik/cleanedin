@@ -2,7 +2,8 @@ import githubSponsorsIcon from './assets/github-sponsors.svg';
 import koFiIcon from './assets/ko-fi.svg';
 import { getConfiguredDonationOptions } from '../shared/donations';
 import { ALL_CATEGORIES } from '../settings/schema';
-import type { SettingsRepository } from '../settings/repository';
+import type { SettingsClient } from '../settings/commands';
+import { mergePatch, type SettingsPatch } from '../settings/patch';
 import type { PageStorage } from '../platform/contracts';
 import type {
   CategoryActions,
@@ -10,8 +11,6 @@ import type {
   ConnectionLevelActions,
   FilterAction,
   FilterSettings,
-  FilterSettingsLocal,
-  FilterSettingsSync,
   PostCategory,
   ProfileType,
   ProfileTypeActions,
@@ -106,14 +105,7 @@ const importFile = getElement<HTMLInputElement>('importFile');
 const donationLinks = getElement<HTMLDivElement>('donationLinks');
 const status = getElement<HTMLParagraphElement>('status');
 
-let hydrating = false;
-let persistQueue: Promise<void> = Promise.resolve();
-let persistPending = false;
-let suppressStorageHydrationUntil = 0;
-
-function shouldSuppressStorageHydration(): boolean {
-  return Date.now() < suppressStorageHydrationUntil;
-}
+const drafts = new Set<HTMLTextAreaElement | HTMLInputElement>();
 
 function parseList(input: string): string[] {
   const set = new Set(
@@ -316,9 +308,12 @@ function renderDonationLinks(): void {
 }
 
 function renderCategories(actions: CategoryActions): void {
-  categories.innerHTML = '';
-
   for (const category of ALL_CATEGORIES) {
+    const existing = categories.querySelector<HTMLButtonElement>(`button[data-category="${category}"]`);
+    if (existing) {
+      setActionSwitch(existing, actions[category]);
+      continue;
+    }
     const card = document.createElement('div');
     card.className = 'category-card';
 
@@ -340,9 +335,12 @@ function renderCategories(actions: CategoryActions): void {
 }
 
 function renderConnectionLevelActions(actions: ConnectionLevelActions): void {
-  connectionLevelActionsContainer.innerHTML = '';
-
   for (const option of CONNECTION_LEVEL_OPTIONS) {
+    const existing = connectionLevelActionsContainer.querySelector<HTMLButtonElement>(`button[data-connection-level-action="${option.value}"]`);
+    if (existing) {
+      setActionSwitch(existing, actions[option.value]);
+      continue;
+    }
     const card = document.createElement('div');
     card.className = 'identity-action-card';
 
@@ -364,9 +362,12 @@ function renderConnectionLevelActions(actions: ConnectionLevelActions): void {
 }
 
 function renderProfileTypeActions(actions: ProfileTypeActions): void {
-  profileTypeActionsContainer.innerHTML = '';
-
   for (const option of PROFILE_TYPE_OPTIONS) {
+    const existing = profileTypeActionsContainer.querySelector<HTMLButtonElement>(`button[data-profile-type-action="${option.value}"]`);
+    if (existing) {
+      setActionSwitch(existing, actions[option.value]);
+      continue;
+    }
     const card = document.createElement('div');
     card.className = 'identity-action-card';
 
@@ -387,176 +388,97 @@ function renderProfileTypeActions(actions: ProfileTypeActions): void {
   }
 }
 
-function selectedConnectionLevelActions(): ConnectionLevelActions {
-  const actions = {} as ConnectionLevelActions;
-  for (const option of CONNECTION_LEVEL_OPTIONS) {
-    const button = connectionLevelActionsContainer.querySelector<HTMLButtonElement>(
-      `button[data-connection-level-action="${option.value}"]`
-    );
-    actions[option.value] = button ? readActionSwitch(button) : 'show';
-  }
-  return actions;
-}
-
-function selectedProfileTypeActions(): ProfileTypeActions {
-  const actions = {} as ProfileTypeActions;
-  for (const option of PROFILE_TYPE_OPTIONS) {
-    const button = profileTypeActionsContainer.querySelector<HTMLButtonElement>(
-      `button[data-profile-type-action="${option.value}"]`
-    );
-    actions[option.value] = button ? readActionSwitch(button) : 'show';
-  }
-  return actions;
-}
-
-function selectedCategoryActions(): CategoryActions {
-  const actions = {} as CategoryActions;
-  for (const category of ALL_CATEGORIES) {
-    const button = categories.querySelector<HTMLButtonElement>(`button[data-category="${category}"]`);
-    actions[category] = button ? readActionSwitch(button) : 'show';
-  }
-  return actions;
-}
-
 function hydrate(settings: FilterSettings): void {
-  hydrating = true;
-
   enabled.checked = settings.enabled;
   showBadgeOnHidden.checked = settings.showBadgeOnHidden;
   showInFeedOptionsPanel.checked = settings.showInFeedOptionsPanel;
   renderCategories(settings.categoryActions);
 
-  includeKeywords.value = settings.includeKeywords.join('\n');
+  if (!drafts.has(includeKeywords)) includeKeywords.value = settings.includeKeywords.join('\n');
   setActionSwitch(includeKeywordsAction, settings.includeKeywordsAction);
 
-  excludeKeywords.value = settings.excludeKeywords.join('\n');
+  if (!drafts.has(excludeKeywords)) excludeKeywords.value = settings.excludeKeywords.join('\n');
   setActionSwitch(excludeKeywordsAction, settings.excludeKeywordsAction);
 
-  hiddenNames.value = settings.hiddenNames.join('\n');
+  if (!drafts.has(hiddenNames)) hiddenNames.value = settings.hiddenNames.join('\n');
   setActionSwitch(hiddenNamesAction, settings.hiddenNamesAction);
 
   renderConnectionLevelActions(settings.connectionLevelActions);
   renderProfileTypeActions(settings.profileTypeActions);
 
-  maxAgeDays.value = settings.ageFilter.maxAgeDays?.toString() ?? '';
+  if (!drafts.has(maxAgeDays)) maxAgeDays.value = settings.ageFilter.maxAgeDays?.toString() ?? '';
   setActionSwitch(ageAction, settings.ageFilter.action);
   maxAgeDays.disabled = settings.ageFilter.action === 'off';
 
   debug.checked = settings.debug;
-  hydrating = false;
 }
 
-function readSyncSettings(): Partial<FilterSettingsSync> {
-  return {
-    enabled: enabled.checked,
-    showBadgeOnHidden: showBadgeOnHidden.checked,
-    showInFeedOptionsPanel: showInFeedOptionsPanel.checked,
-    categoryActions: selectedCategoryActions()
-  };
+function actionPatch(button: HTMLButtonElement): SettingsPatch {
+  const { category, connectionLevelAction, profileTypeAction } = button.dataset;
+  const action = readActionSwitch(button);
+  if (category) return { categoryActions: { [category]: action } };
+  if (connectionLevelAction) return { connectionLevelActions: { [connectionLevelAction]: action } };
+  if (profileTypeAction) return { profileTypeActions: { [profileTypeAction]: action } };
+  const value = readValueActionSwitch(button);
+  if (button === ageAction) return { ageFilter: { action: value } };
+  if (button === includeKeywordsAction) return { includeKeywordsAction: value };
+  if (button === excludeKeywordsAction) return { excludeKeywordsAction: value };
+  if (button === hiddenNamesAction) return { hiddenNamesAction: value };
+  throw new Error('Unknown settings action');
 }
 
-function readLocalSettings(): Partial<FilterSettingsLocal> {
-  const ageRaw = maxAgeDays.value.trim();
-  const parsedAge = ageRaw ? Number(ageRaw) : null;
-
-  return {
-    includeKeywords: parseList(includeKeywords.value),
-    includeKeywordsAction: readValueActionSwitch(includeKeywordsAction),
-    excludeKeywords: parseList(excludeKeywords.value),
-    excludeKeywordsAction: readValueActionSwitch(excludeKeywordsAction),
-    hiddenNames: parseList(hiddenNames.value),
-    hiddenNamesAction: readValueActionSwitch(hiddenNamesAction),
-    connectionLevelActions: selectedConnectionLevelActions(),
-    profileTypeActions: selectedProfileTypeActions(),
-    ageFilter: {
-      maxAgeDays: typeof parsedAge === 'number' && !Number.isNaN(parsedAge) && parsedAge >= 1 ? parsedAge : null,
-      action: readValueActionSwitch(ageAction)
-    },
-    debug: debug.checked
-  };
-}
-
-async function flushPersist(settings: SettingsRepository): Promise<void> {
-  if (hydrating) {
-    return;
-  }
-
-  if (!persistPending) {
-    return;
-  }
-
-  persistPending = false;
-
-  const sync = readSyncSettings();
-  const local = readLocalSettings();
-
-  try {
-    suppressStorageHydrationUntil = Date.now() + 1500;
-    await Promise.all([settings.updateSyncSettings(sync), settings.updateLocalSettings(local)]);
-    setStatus('Saved');
-  } catch (error) {
-    console.error('[cleanedin] Failed to save settings:', error);
-    setStatus('Save failed. Check extension storage and retry.');
-  }
-
-  if (persistPending) {
-    await flushPersist(settings);
-  }
-}
-
-function requestPersistFromUI(settings: SettingsRepository): void {
-  if (hydrating) {
-    return;
-  }
-
-  persistPending = true;
-  persistQueue = persistQueue.then(() => flushPersist(settings));
-}
-
-function bindUIEvents(settings: SettingsRepository, preferences: PageStorage): void {
+function bindUIEvents(
+  settings: SettingsClient, preferences: PageStorage,
+  save: (patch: SettingsPatch) => void, importFileContents: (file: File) => void,
+  waitForEdits: () => Promise<void>
+): void {
   const sections = document.querySelectorAll<HTMLDetailsElement>('details.section[data-section-key]');
   for (const section of sections) {
     section.addEventListener('toggle', () => {
       const key = section.dataset.sectionKey;
-      if (!key) {
-        return;
-      }
-
+      if (!key) return;
       const next = readSectionState(preferences);
       next[key] = section.open;
       persistSectionState(preferences, next);
     });
   }
 
-  document.body.addEventListener('change', (event) => {
-    if (event.target === importFile) {
-      return;
-    }
+  enabled.addEventListener('change', () => save({ enabled: enabled.checked }));
+  showBadgeOnHidden.addEventListener('change', () => save({ showBadgeOnHidden: showBadgeOnHidden.checked }));
+  showInFeedOptionsPanel.addEventListener('change', () => save({ showInFeedOptionsPanel: showInFeedOptionsPanel.checked }));
+  debug.addEventListener('change', () => save({ debug: debug.checked }));
 
-    maxAgeDays.disabled = readValueActionSwitch(ageAction) === 'off';
-    requestPersistFromUI(settings);
+  function bindDraft(input: HTMLTextAreaElement | HTMLInputElement, read: () => SettingsPatch) {
+    input.addEventListener('input', () => drafts.add(input));
+    input.addEventListener('change', () => {
+      drafts.delete(input);
+      save(read());
+    });
+    input.addEventListener('blur', () => {
+      if (drafts.delete(input)) save(read());
+    });
+  }
+  bindDraft(includeKeywords, () => ({ includeKeywords: parseList(includeKeywords.value) }));
+  bindDraft(excludeKeywords, () => ({ excludeKeywords: parseList(excludeKeywords.value) }));
+  bindDraft(hiddenNames, () => ({ hiddenNames: parseList(hiddenNames.value) }));
+  bindDraft(maxAgeDays, () => {
+    const days = Math.floor(Number(maxAgeDays.value));
+    return { ageFilter: { maxAgeDays: days >= 1 ? days : null } };
   });
 
   document.body.addEventListener('click', (event) => {
     const target = event.target instanceof HTMLElement ? event.target : null;
-    const actionButton = target?.closest<HTMLButtonElement>('button[data-action-switch]');
-    if (!actionButton) {
-      return;
-    }
-
-    toggleAction(actionButton);
+    const button = target?.closest<HTMLButtonElement>('button[data-action-switch]');
+    if (!button) return;
+    toggleAction(button);
     maxAgeDays.disabled = readValueActionSwitch(ageAction) === 'off';
-    requestPersistFromUI(settings);
+    save(actionPatch(button));
   });
-
-  includeKeywords.addEventListener('blur', () => requestPersistFromUI(settings));
-  excludeKeywords.addEventListener('blur', () => requestPersistFromUI(settings));
-  hiddenNames.addEventListener('blur', () => requestPersistFromUI(settings));
-  maxAgeDays.addEventListener('blur', () => requestPersistFromUI(settings));
 
   exportBtn.addEventListener('click', async () => {
     let exported: string;
     try {
+      await waitForEdits();
       exported = await settings.exportSettings();
     } catch (error) {
       console.error('[cleanedin] Could not read settings for export:', error);
@@ -577,40 +499,29 @@ function bindUIEvents(settings: SettingsRepository, preferences: PageStorage): v
 
   importBtn.addEventListener('click', () => importFile.click());
 
-  importFile.addEventListener('change', async () => {
+  importFile.addEventListener('change', () => {
     const file = importFile.files?.[0];
-    if (!file) {
-      return;
-    }
-
-    try {
-      const text = await file.text();
-      await persistQueue;
-      suppressStorageHydrationUntil = Date.now() + 1500;
-      await settings.importSettings(text);
-
-      hydrate(await settings.getSettings());
-      setStatus('Imported');
-    } catch (error) {
-      if (debug.checked) {
-        console.error('[cleanedin] Settings import error:', error);
-      }
-      setStatus(error instanceof SyntaxError ? 'Invalid settings file' : 'Import failed. Check extension storage and retry.');
-    } finally {
-      importFile.value = '';
-    }
+    if (file) importFileContents(file);
+    importFile.value = '';
   });
 }
 
-export async function startPopup(settings: SettingsRepository, preferences: PageStorage): Promise<void> {
+export async function startPopup(settings: SettingsClient, preferences: PageStorage): Promise<void> {
   applyPopupModeClass();
   applyPersistedSectionState(preferences);
   renderDonationLinks();
-  let initial = true;
+
+  // Preserve only our unsaved edits over incoming snapshots. A time-based
+  // suppression window would also hide unrelated changes from the other UI.
+  const pending: SettingsPatch[] = [];
+  let failed: SettingsPatch = {};
+  let tail = Promise.resolve();
+  let revision = 0;
   const watch = settings.watchSettings(
     (snapshot) => {
-      if (initial || !shouldSuppressStorageHydration()) hydrate(snapshot);
-      initial = false;
+      let view = mergePatch(snapshot, failed);
+      for (const edit of pending) view = mergePatch(view, edit);
+      hydrate(view);
     },
     (error) => {
       console.error('[cleanedin] Failed to sync popup state from storage:', error);
@@ -624,6 +535,47 @@ export async function startPopup(settings: SettingsRepository, preferences: Page
     watch.dispose();
     throw error;
   }
-  bindUIEvents(settings, preferences);
+
+  function save(edit: SettingsPatch) {
+    pending.push(edit);
+    const request = ++revision;
+    status.textContent = '';
+    tail = tail.then(async () => {
+      // Preserve the existing retry-on-next-edit behavior, without resending
+      // a stale copy of every other setting.
+      const patch = mergePatch(failed, edit);
+      try {
+        await settings.save(patch);
+        failed = {};
+      } catch (error) {
+        failed = patch;
+        console.error('[cleanedin] Failed to save settings:', error);
+        setStatus('Save failed. Check extension storage and retry.');
+        return;
+      } finally {
+        pending.shift();
+      }
+      if (request === revision) setStatus('Saved');
+      await watch.refresh().catch(() => undefined);
+    });
+  }
+
+  function importFileContents(file: File) {
+    const request = ++revision;
+    status.textContent = '';
+    tail = tail.then(async () => {
+      try {
+        await settings.importSettings(await file.text());
+        failed = {};
+        if (request === revision) setStatus('Imported');
+        await watch.refresh().catch(() => undefined);
+      } catch (error) {
+        if (debug.checked) console.error('[cleanedin] Settings import error:', error);
+        setStatus(error instanceof SyntaxError ? 'Invalid settings file' : 'Import failed. Check extension storage and retry.');
+      }
+    });
+  }
+
+  bindUIEvents(settings, preferences, save, importFileContents, () => tail);
   setupEmbeddedPopupHeightReporting();
 }

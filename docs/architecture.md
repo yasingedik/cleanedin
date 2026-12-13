@@ -32,7 +32,7 @@ Baseline source paths below may move as later issues are completed.
 filtering state. The toolbar popup and the in-feed iframe load the same
 `popup.html` in separate documents. Only this document is web-accessible to
 LinkedIn; its script and stylesheet load within the extension origin.
-The worker initializes settings on install or update. Filtering reads the
+The worker serializes edits, imports and install/update initialization. Filtering reads the
 rendered DOM; it is not a network blocker.
 
 ```mermaid
@@ -40,8 +40,9 @@ flowchart TD
   M["Generated manifest"] -->|"Static JS and CSS"| C["Content controller"]
   M --> B["Background worker"]
   M --> P
-  P["Popup and embedded settings"] --> S["Extension storage"]
-  B -->|"Install defaults"| S
+  P["Popup and embedded settings"] -->|"Validated edits"| B
+  B -->|"Changed keys"| S["Extension storage"]
+  S -->|"Snapshots"| P
   S --> C
   C --> D["Feed discovery and observer"]
   D --> E["Extraction and classification"]
@@ -70,16 +71,43 @@ flowchart TD
    and returns the first hide explanation. [Rendering](../src/content/render.ts)
    changes visibility and adds a badge with a temporary reveal action.
 6. [Popup controls](../src/popup/index.ts) write preferences through
-   [the settings client](../src/settings/repository.ts). Change notifications reload
+   [the settings client](../src/settings/commands.ts). Change notifications reload
    settings and reevaluate posts. Route resets dispose observers, timers,
    panel/badge state, and temporary reveals.
 
 Each entrypoint constructs a [WXT adapter](../src/platform/webextension.ts)
 and injects only the [contracts](../src/platform/contracts.ts) its consumers
 need. The adapter exposes durable local storage, optional sync, subscriptions,
-asset URLs, installation events and request/reply messaging. The popup and
-feed still write/read settings directly through the client. #24 owns validated
-messages and the background settings writer.
+asset URLs, installation events and request/reply messaging.
+
+### Settings writes and conflicts
+
+The [writer](../src/settings/commands.ts) registers synchronously on every
+background start. It accepts only messages from this extension's exact
+`popup.html` URL and ID, including the embedded document. Edits use a strict
+[field allowlist](../src/settings/patch.ts); file imports retain their own
+legacy validation. Neither accepts arbitrary storage writes.
+
+- Installation, edits and imports share a FIFO queue. Each operation reads
+  durable state **inside** the queue. Only changed storage keys are written.
+  For two local edits to the same field the last successful assignment in
+  receipt order wins. Category, connection, profile and age entries merge
+  individually. A keyword or name list is one field.
+- External sync changes visible at read time participate in that merge.
+  For a racing external write the browser's last stored value wins per
+  storage key. A map is one storage key: simultaneous changes across devices
+  can replace the whole map. There is no atomic compare-and-swap. Storage
+  notifications refresh each UI and feed without writing back.
+- A success reply means every requested write resolved or the value already
+  matched. On error the writer waits for both areas before continuing;
+  one area may have succeeded. Retry absolute values, never toggle commands.
+  Replaying an unchanged assignment performs no write. After an intervening
+  conflicting edit, a retry counts as a new assignment. Unacknowledged
+  operations are not guaranteed to survive worker termination.
+- The UI keeps drafts and pending edits over live snapshots. A failed patch
+  is retried with the next edit in that document. A successful import replaces
+  pending failed changes. A restarted worker reads storage on its next request.
+  Feed processing uses the tab's cached snapshot, even with the worker stopped.
 
 With no sync API, common settings use their existing keys in extension local
 storage. Private lists always stay local. A failed call is an error, never
