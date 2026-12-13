@@ -1,8 +1,9 @@
-import type { PostCategory, PostFeatures } from '../../shared/types';
+import type { PostCategory } from '../../features/linkedin/types';
+import type { ExtractedPost } from '../post';
 
 export interface CategoryRule {
   id: string;
   category: PostCategory;
   priority: number;
-  match(post: PostFeatures): boolean;
+  match(post: ExtractedPost): boolean;
 }

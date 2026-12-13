@@ -37,11 +37,11 @@ function compactText(value: string): string {
 }
 
 function getLeadActivityText(post: Parameters<CategoryRule['match']>[0]): string {
-  return post.textContent.slice(0, LEAD_TEXT_LENGTH).toLowerCase().replace(/\s+/g, '');
+  return post.facts.textContent.slice(0, LEAD_TEXT_LENGTH).toLowerCase().replace(/\s+/g, '');
 }
 
 function getLeadContextText(post: Parameters<CategoryRule['match']>[0]): string {
-  return post.textContent.slice(0, LEAD_CONTEXT_MAX_LENGTH).toLowerCase().replace(/\s+/g, ' ');
+  return post.facts.textContent.slice(0, LEAD_CONTEXT_MAX_LENGTH).toLowerCase().replace(/\s+/g, ' ');
 }
 
 function getLeadHeaderContextText(post: Parameters<CategoryRule['match']>[0]): string {
@@ -60,7 +60,7 @@ function hasLeadActivityContext(post: Parameters<CategoryRule['match']>[0]): boo
     return true;
   }
 
-  if (post.hasTimestamp || post.connectionLevel !== null) {
+  if (post.facts.hasTimestamp || post.facts.connectionLevel !== null) {
     return true;
   }
 
@@ -96,7 +96,7 @@ function hasLeadActivityToken(
 }
 
 function textIncludesAny(post: Parameters<CategoryRule['match']>[0], phrases: string[]): boolean {
-  const text = post.textContent.toLowerCase();
+  const text = post.facts.textContent.toLowerCase();
   return phrases.some((phrase) => text.includes(phrase));
 }
 
@@ -106,7 +106,7 @@ function leadContextIncludesAny(post: Parameters<CategoryRule['match']>[0], phra
 }
 
 function collectHeaderActivityTexts(post: Parameters<CategoryRule['match']>[0]): string[] {
-  const scope = post.contentRoot ?? post.root;
+  const scope = post.handle.contentRoot;
   const headerTexts: string[] = [];
   const seen = new Set<string>();
   const headerNodes = [...scope.querySelectorAll<HTMLElement>(FOLLOW_ACTIVITY_HEADER_SELECTOR)].slice(0, 10);
@@ -315,7 +315,7 @@ export const followedRule: CategoryRule = {
     const followsHeaderActivity = hasFollowsHeaderActivity(post);
 
     return (
-      post.connectionLevel === 'following' ||
+      post.facts.connectionLevel === 'following' ||
       rootHasAnySelector(post, ['[data-activity-type="FOLLOW"]']) ||
       hasLeadActivityToken(post, FOLLOWED_LEAD_TOKENS) ||
       (hasLeadActivityToken(post, FOLLOWS_LEAD_TOKENS) && followsHeaderActivity) ||

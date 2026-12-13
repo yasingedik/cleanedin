@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { decidePostVisibility } from '../../src/content/decision';
 import { findPostTargets } from '../../src/content/feed-root';
 import {
   applyPostRendering,
@@ -12,7 +11,7 @@ import type {
   PostCategory,
   ProfileType
 } from '../../src/shared/types';
-import { element, features, loadBaseline, settings } from './baseline/helpers';
+import { element, evaluate as evaluatePost, features, loadBaseline, settings } from './baseline/helpers';
 
 afterEach(() => {
   clearTemporaryReveals();
@@ -93,14 +92,15 @@ describe('frozen category and rendering baseline', () => {
       loadBaseline('categories.html');
       const root = element(`[data-case="${name}"]`);
       const post = features(root);
-      expect([...post.labels]).toEqual(expected);
+      expect([...post.facts.labels]).toEqual(expected);
       const config = settings();
       // Every category is enabled for this check; negative fixtures must stay visible.
       for (const category of ALL_CATEGORIES)
         config.categoryActions[category] = 'hide';
-      const decision = decidePostVisibility(post, config);
+      const decision = evaluatePost(post, config);
       expect(decision.hide).toBe(expected.length > 0);
-      expect(decision.hiddenCategory).toBe(expected[0] ?? null);
+      expect(decision.primaryReason).toEqual(expected.length ? { kind: 'category_match', category: expected[0] } : null);
+      expect(decision.reasons).toEqual(expected.map((category) => ({ kind: 'category_match', category })));
       applyPostRendering(post, decision, config);
       expect(root.classList.contains('cleanedin-hidden')).toBe(decision.hide);
       expect(document.querySelectorAll('.cleanedin-badge')).toHaveLength(
@@ -112,7 +112,7 @@ describe('frozen category and rendering baseline', () => {
         );
 
       config.enabled = false;
-      applyPostRendering(post, decidePostVisibility(post, config), config);
+      applyPostRendering(post, evaluatePost(post, config), config);
       expect(root.classList.contains('cleanedin-hidden')).toBe(false);
       expect(root.hasAttribute('data-cleanedin-hidden')).toBe(false);
       expect(document.querySelectorAll('.cleanedin-badge')).toHaveLength(0);
@@ -127,10 +127,10 @@ describe('frozen category and rendering baseline', () => {
     config.categoryActions.ad = 'show';
     config.categoryActions.video = 'hide';
     config.categoryActions.liked = 'hide';
-    expect(decidePostVisibility(post, config).hiddenCategory).toBe('video');
+    expect(evaluatePost(post, config).primaryReason).toEqual({ kind: 'category_match', category: 'video' });
     config.categoryActions.video = 'show';
     config.categoryActions.loved = 'hide';
-    expect(decidePostVisibility(post, config).hiddenCategory).toBe('liked');
+    expect(evaluatePost(post, config).primaryReason).toEqual({ kind: 'category_match', category: 'liked' });
   });
 
   it('preserves reveal across reevaluation and replacement, and resets it explicitly', () => {
@@ -139,7 +139,7 @@ describe('frozen category and rendering baseline', () => {
     const config = settings();
     const render = () => {
       const post = features(root);
-      applyPostRendering(post, decidePostVisibility(post, config), config);
+      applyPostRendering(post, evaluatePost(post, config), config);
     };
     render();
     root.previousElementSibling
@@ -241,10 +241,10 @@ describe('frozen filter semantics', () => {
   ])('%s', (_, patch, hide) => {
     const post = wrappedPost();
     const config = settings(patch);
-    const decision = decidePostVisibility(post, config);
+    const decision = evaluatePost(post, config);
     expect(decision.hide).toBe(hide);
     applyPostRendering(post, decision, config);
-    expect(post.root.classList.contains('cleanedin-hidden')).toBe(hide);
+    expect(post.handle.root.classList.contains('cleanedin-hidden')).toBe(hide);
   });
 
   it('preserves explanation precedence when every filter matches', () => {
@@ -305,11 +305,19 @@ describe('frozen filter semantics', () => {
         }
       ]
     ] as const;
-    for (const [reason, turnOff] of expectations) {
-      expect(decidePostVisibility(post, config).reasons).toEqual([reason]);
+    for (const [index, [reason, turnOff]] of expectations.entries()) {
+      const decision = evaluatePost(post, config);
+      expect(decision.primaryReason?.kind).toBe(reason);
+      expect(decision.reasons.map((match) => match.kind)).toEqual(expectations.slice(index).map(([kind]) => kind));
+      if (reason === 'include_keyword_miss') {
+        applyPostRendering(post, decision, config);
+        const badge = post.handle.root.previousElementSibling;
+        expect(badge?.querySelector('span')?.textContent).toBe('Post hidden (missing include: "absent")');
+        expect(badge?.getAttribute('data-cleanedin-tone')).toBe('keyword');
+      }
       turnOff();
     }
-    expect(decidePostVisibility(post, config).hide).toBe(false);
+    expect(evaluatePost(post, config).hide).toBe(false);
   });
 
   it.each<[string, ConnectionLevel]>([
@@ -320,14 +328,14 @@ describe('frozen filter semantics', () => {
   ])('extracts and filters %s connections', (token, expected) => {
     document.body.innerHTML = `<article><header data-view-name="feed-actor"><a href="https://www.linkedin.com/in/fixture-person">Fixture Person</a> • ${token} <time>2h</time></header><p>Fixture update</p></article>`;
     const post = features(element('article'));
-    expect(post.connectionLevel).toBe(expected);
+    expect(post.facts.connectionLevel).toBe(expected);
     const config = settings();
     config.connectionLevelActions[expected] = 'hide';
-    expect(decidePostVisibility(post, config).reasons).toEqual([
+    expect(evaluatePost(post, config).reasons.map((match) => match.kind)).toEqual([
       'connection_level_match'
     ]);
     config.connectionLevelActions[expected] = 'show';
-    expect(decidePostVisibility(post, config).hide).toBe(false);
+    expect(evaluatePost(post, config).hide).toBe(false);
   });
 
   it.each<[string, ProfileType]>([
@@ -338,14 +346,14 @@ describe('frozen filter semantics', () => {
   ])('extracts and filters %s profile type', (path, expected) => {
     document.body.innerHTML = `<article>${path ? `<a data-view-name="feed-actor" href="https://www.linkedin.com/${path}/fixture">Fixture Publisher</a>` : ''}<p>Plain update</p></article>`;
     const post = features(element('article'));
-    expect(post.profileType).toBe(expected);
+    expect(post.facts.profileType).toBe(expected);
     const config = settings();
     config.profileTypeActions[expected] = 'hide';
-    expect(decidePostVisibility(post, config).reasons).toEqual([
+    expect(evaluatePost(post, config).reasons.map((match) => match.kind)).toEqual([
       'profile_type_match'
     ]);
     config.profileTypeActions[expected] = 'show';
-    expect(decidePostVisibility(post, config).hide).toBe(false);
+    expect(evaluatePost(post, config).hide).toBe(false);
   });
 
   it('limits body name matching to the first 520 characters', () => {
@@ -353,7 +361,7 @@ describe('frozen filter semantics', () => {
     const root = element('article');
     element('p').textContent = `${'x'.repeat(530)} Fixture Mention`;
     expect(
-      decidePostVisibility(
+      evaluatePost(
         features(root),
         settings({
           hiddenNamesAction: 'hide',
@@ -363,7 +371,7 @@ describe('frozen filter semantics', () => {
     ).toBe(false);
     element('p').textContent = `${'x'.repeat(400)} Fixture Mention`;
     expect(
-      decidePostVisibility(
+      evaluatePost(
         features(root),
         settings({
           hiddenNamesAction: 'hide',
@@ -378,7 +386,8 @@ describe('frozen filter semantics', () => {
     vi.setSystemTime(new Date('2026-09-01T12:00:00Z'));
     document.body.innerHTML =
       '<article><time datetime="2026-08-30T12:00:00Z">Fixture timestamp</time></article>';
-    expect(features(element('article')).ageHours).toBe(48);
+    const post = features(element('article'));
+    expect(post.facts.publishedAtMs).toBe(post.observedAtMs - 48 * 3_600_000);
   });
 });
 
@@ -386,12 +395,12 @@ describe('DOM shapes and identity', () => {
   it('records comment facts that still leak when comments are inside the feature root (#26)', () => {
     loadBaseline('structures.html');
     const post = features(element('#comment-leak'));
-    expect(post.actorNames).toEqual([]);
-    expect(post.profileType).toBe('individual');
-    expect(post.ageHours).toBe(24);
-    expect([...post.labels]).toEqual(['video']);
+    expect(post.facts.actorNames).toEqual([]);
+    expect(post.facts.profileType).toBe('individual');
+    expect(post.facts.publishedAtMs).toBe(post.observedAtMs - 24 * 3_600_000);
+    expect([...post.facts.labels]).toEqual(['video']);
     expect(
-      decidePostVisibility(
+      evaluatePost(
         post,
         settings({
           excludeKeywordsAction: 'hide',
@@ -412,15 +421,15 @@ describe('DOM shapes and identity', () => {
       targets.some((candidate) => candidate.renderRoot.id === 'inner-article')
     ).toBe(false);
     const post = features(target!.renderRoot, target!.featureRoot);
-    expect(post.postId).toBe('urn:li:activity:2001');
-    expect(post.connectionLevel).toBe('first');
-    expect(post.actorNames).not.toContain('Fixture Commenter');
-    expect(post.textContent).not.toContain('Comment-only keyword');
+    expect(post.identity.postId).toBe('urn:li:activity:2001');
+    expect(post.facts.connectionLevel).toBe('first');
+    expect(post.facts.actorNames).not.toContain('Fixture Commenter');
+    expect(post.facts.textContent).not.toContain('Comment-only keyword');
     const config = settings({
       excludeKeywordsAction: 'hide',
       excludeKeywords: ['cloud']
     });
-    applyPostRendering(post, decidePostVisibility(post, config), config);
+    applyPostRendering(post, evaluatePost(post, config), config);
     expect(element('#wrapped').classList.contains('cleanedin-hidden')).toBe(
       true
     );
@@ -435,32 +444,48 @@ describe('DOM shapes and identity', () => {
   it('keeps missing fields explicit and fallback identity deterministic', () => {
     loadBaseline('structures.html');
     const post = features(element('#missing'));
-    expect(post).toMatchObject({
-      ageHours: null,
+    expect(post.identity.source).toBe('fallback_hash');
+    expect(post.facts).toMatchObject({
+      publishedAtMs: null,
       hasTimestamp: false,
       connectionLevel: null,
       profileType: 'other',
-      actorNames: [],
-      postIdSource: 'fallback_hash'
+      actorNames: []
     });
     expect(
-      decidePostVisibility(
+      evaluatePost(
         post,
         settings({ ageFilter: { action: 'hide', maxAgeDays: 1 } })
       ).hide
     ).toBe(false);
     const first = features(element('#fallback-a'));
     expect(
-      features(element('#fallback-a').cloneNode(true) as HTMLElement).postId
-    ).toBe(first.postId);
-    expect(features(element('#fallback-b')).postId).not.toBe(first.postId);
+      features(element('#fallback-a').cloneNode(true) as HTMLElement).identity.postId
+    ).toBe(first.identity.postId);
+    expect(features(element('#fallback-b')).identity.postId).not.toBe(first.identity.postId);
+  });
+
+  it('keeps identity and content revision separate from serializable facts', () => {
+    document.body.innerHTML = '<article data-urn="urn:li:activity:8123"><time>2d</time><p>First</p></article>';
+    const root = element('article');
+    const first = features(root);
+    expect(JSON.parse(JSON.stringify(first.facts))).toEqual(first.facts);
+    expect(first.facts).not.toHaveProperty('handle');
+    expect(first.facts).not.toHaveProperty('identity');
+    expect(first.facts).not.toHaveProperty('contentRevision');
+    expect(features(root).contentRevision).toBe(first.contentRevision);
+    element('p').textContent = 'Second';
+    const edited = features(root);
+    expect(edited.identity).toEqual(first.identity);
+    expect(edited.handle.root).toBe(root);
+    expect(edited.contentRevision).not.toBe(first.contentRevision);
   });
 
   it('records current nested-post media inheritance for review in #26', () => {
     loadBaseline('structures.html');
     const post = features(element('#nested-parent'));
-    expect(post.postId).toBe('urn:li:activity:2002');
-    expect([...post.labels]).toContain('video');
-    expect(post.textContent).toContain('A quoted fixture post.');
+    expect(post.identity.postId).toBe('urn:li:activity:2002');
+    expect([...post.facts.labels]).toContain('video');
+    expect(post.facts.textContent).toContain('A quoted fixture post.');
   });
 });

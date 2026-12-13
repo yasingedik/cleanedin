@@ -115,7 +115,7 @@ function hasExactPromotedHeaderLabel(scope: ParentNode): boolean {
 }
 
 function hasPromotedHeaderMarker(post: Parameters<CategoryRule['match']>[0]): boolean {
-  const scope = post.contentRoot ?? post.root;
+  const scope = post.handle.contentRoot;
   if (hasExactPromotedHeaderLabel(scope)) {
     return true;
   }
@@ -152,10 +152,10 @@ function hasPromotedHeaderMarker(post: Parameters<CategoryRule['match']>[0]): bo
 }
 
 function hasPromotedLeadMarker(post: Parameters<CategoryRule['match']>[0]): boolean {
-  const scope = post.contentRoot ?? post.root;
+  const scope = post.handle.contentRoot;
   const hasHeaderPromoted = hasPromotedHeaderMarker(post);
   const hasCommentaryNode = Boolean(scope.querySelector('[data-view-name="feed-commentary"]'));
-  const lead = post.leadText.slice(0, 420);
+  const lead = post.facts.leadText.slice(0, 420);
   const hasLeadFallback = !hasCommentaryNode && containsPromotedToken(lead) && containsFollowersToken(lead);
 
   if (hasHeaderPromoted) {
@@ -167,9 +167,9 @@ function hasPromotedLeadMarker(post: Parameters<CategoryRule['match']>[0]): bool
   }
 
   return (
-    post.profileType === 'company' ||
-    containsFollowersToken(post.textContent.slice(0, 1800)) ||
-    /\blearn more\b/.test(post.textContent.toLowerCase().slice(0, 900))
+    post.facts.profileType === 'company' ||
+    containsFollowersToken(post.facts.textContent.slice(0, 1800)) ||
+    /\blearn more\b/.test(post.facts.textContent.toLowerCase().slice(0, 900))
   );
 }
 

@@ -66,9 +66,10 @@ flowchart TD
 4. [Extraction](../src/content/extractor.ts) and [identity](../src/content/post-id.ts)
    obtain names, text, age, relationship, profile type, links, and an identity.
    [Classification](../src/content/classifier.ts) applies ordered rules, which
-   still query the DOM through `PostFeatures`.
-5. [The decision engine](../src/content/decision.ts) evaluates enabled filters
-   and returns the first hide explanation. [Rendering](../src/content/render.ts)
+   still query the DOM through `DomPostHandle` until #26.
+5. [The LinkedIn predicates](../src/features/linkedin/decision.ts) pass matches
+   to the [filtering core](../src/core/filtering.ts). It returns all matches
+   in priority order and selects the first as the primary explanation. [Rendering](../src/content/render.ts)
    changes visibility and adds a badge with a temporary reveal action.
 6. [Popup controls](../src/popup/index.ts) write preferences through
    [the settings client](../src/settings/commands.ts). Change notifications reload
@@ -120,8 +121,8 @@ legacy key is retained for rollback and never written by the new implementation.
 Section state remains in extension-origin localStorage. In-memory browser
 implementations are test inputs only.
 
-The main structural problems are DOM elements in shared facts, selectors
-inside semantic rules, and post effects mixed with panel layout. The route watcher patches
+The remaining structural problems include selectors inside semantic rules
+and post effects mixed with panel layout. The route watcher patches
 history from an isolated content-script world, so page-world navigation needs a
 real reproduction and replacement in #28. Added-element observation also needs
 explicit invalidation for text/attribute changes in #29.
@@ -185,7 +186,8 @@ API or packaging difference.
 
 | Current implementation | Target owner |
 | --- | --- |
-| `src/content/decision.ts` and DOM-free matching helpers | `src/core/` |
+| Matching and decision reduction in `src/core/filtering.ts` | `src/core/` |
+| Typed facts, filter predicates and explanation order | `src/features/linkedin/` |
 | Category meaning in `src/content/rules/*` | `src/features/linkedin/` |
 | DOM reads in rules, extractor, feed roots, identity and rail detection | `src/sites/linkedin/` |
 | `src/content/index.ts` and observer lifecycle | `src/application/` |
@@ -195,13 +197,24 @@ API or packaging difference.
 | Content/background/popup registration and construction | `entrypoints/` |
 | Manifest generation and production build | `wxt.config.ts` and target metadata |
 
-`PostFeatures` must become two separate concepts: plain facts used for decisions,
-and DOM handles used for extraction/effects. Facts retain typed labels, evidence,
-identity strength, actor roles, content revision, and explicit unknown values.
-LinkedIn-only fields belong in a feature-specific type. A decision contains all
-matching reasons plus an explicit primary explanation; initial UI behavior keeps
-the existing primary reason. Never serialize an HTMLElement into messaging or
-settings.
+### Filtering contract
+
+The [extraction record](../src/content/post.ts) separates render and content
+handles, logical identity with its source, observation time, a fingerprint of
+the extracted source fields, and [plain facts](../src/features/linkedin/types.ts).
+The fingerprint is not a post ID or a complete DOM invalidation signal; selector
+evidence and caching belong to #26 and #29. Only facts, settings and a caller
+supplied clock enter evaluation. Empty labels mean unclassified. Unknown
+relationships and publication time are null. A timestamp marker can exist even
+when its text is unreadable. Relative ages use the same clock sample for
+extraction and first evaluation, so equality never hides a post.
+
+Each matching filter contributes a typed reason with its own context.
+Categories keep classifier order, followed by include miss, exclude hit,
+hidden name, connection, profile and age. Show never cancels a hide.
+The renderer uses only `primaryReason` for text and color. Debug attributes
+contain reason codes, not the matching keyword or name. Temporary reveals
+remain in the renderer and do not alter the decision.
 
 ### Lifecycle and data ownership
 
@@ -242,9 +255,11 @@ its tradeoff in #31. Shadow DOM is CSS isolation, not a security boundary.
 
 [ESLint](../eslint.config.mjs) restricts extension globals, page storage,
 WXT imports and concrete adapter imports in shared code. Entrypoints wire
-the adapter; product code depends on contracts. Issue #25
-makes the core run without DOM libraries, and #26 separates semantic tests from
-DOM fixtures. Every later PR must state which boundary changed. An exception
+the adapter; product code depends on contracts. The core imports only core
+code; LinkedIn evaluation can also import the core. `npm run test:core` compiles
+both layers against ES2022 without DOM or ambient browser types and runs
+the decision suite in Node. The application typecheck also checks that
+[DOM-bearing inputs are rejected](../tests/types/decision.ts). Every later PR must state which boundary changed. An exception
 requires an architecture update and a reason; folder moves alone do not satisfy
 the design.
 

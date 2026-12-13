@@ -18,7 +18,7 @@ export type PostIdentity = {
  * Use only for internal deduplication and feature matching.
  * Do NOT use for authorization, integrity verification, or security-sensitive operations.
  */
-function fnv1aHash(input: string): string {
+export function fnv1aHash(input: string): string {
   let hash = 0x811c9dc5;
 
   for (let i = 0; i < input.length; i += 1) {

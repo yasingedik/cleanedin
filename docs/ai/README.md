@@ -46,7 +46,7 @@ synthetic HTML. Neither path needs a LinkedIn login.
 | Command | Checks, in execution order | Use |
 | --- | --- | --- |
 | `npm run ai:check -- --docs` | Doctor, harness self-tests, working-diff whitespace | Documentation-only work |
-| `npm run ai:check` | Docs profile, lint, typecheck, unit, fixtures, security, WXT build, generated extension checks | Runtime/tooling changes and local iteration |
+| `npm run ai:check` | Docs profile, lint, app and ES-only typechecks, unit, fixtures, security, WXT build, generated extension checks | Runtime/tooling changes and local iteration |
 | `npm run ai:check -- --full` | Quick profile, component performance baseline, production dependency audit, installed Chromium E2E | CI and browser acceptance evidence |
 
 All profiles fail on the first failed check and record remaining checks as skipped.
@@ -112,6 +112,11 @@ The harness runs the previously omitted security suite. Issue #20 adds
 `npm run build` writes the Chromium MV3 extension to `dist/` and
 `npm run test:build` checks the manifest, static injection and popup resources
 before installed tests. Other target builds stay under `.output/`.
+Use `npm run test:core` for focused filtering changes. Both quick and full
+run `npm run typecheck:core` and run the Node decision project as part of
+`npm test`. Only the extension project loads jsdom and the browser setup.
+`tests/types/decision.ts` is checked by the regular TypeScript pass.
+
 The lint step restricts extension API access to entrypoints and the WXT
 adapter. `npx vitest run tests/unit/platform` exercises storage, messaging,
 lifecycle and popup failures using an explicitly injected test browser.

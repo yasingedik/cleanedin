@@ -1,23 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hasExternalLink } from '../../../../src/content/rules/helpers';
-import type { PostCategory, PostFeatures } from '../../../../src/shared/types';
-
-function buildPostWithLinks(links: string[]): PostFeatures {
-  const root = document.createElement('article');
-
-  return {
-    postId: 'post-1',
-    root,
-    hasTimestamp: false,
-    ageHours: null,
-    leadText: '',
-    actorNames: [],
-    connectionLevel: null,
-    profileType: null,
-    labels: new Set<PostCategory>(),
-    textContent: '',
-    links
-  };
+function buildPostWithLinks(links: string[]) {
+  return { links };
 }
 
 describe('rules/helpers hasExternalLink', () => {

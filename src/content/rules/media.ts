@@ -63,7 +63,7 @@ export const imageRule: CategoryRule = {
   id: 'image.structural',
   category: 'image',
   priority: 50,
-  match: (post) => hasMeaningfulImage(post.root)
+  match: (post) => hasMeaningfulImage(post.handle.root)
 };
 
 export const linkRule: CategoryRule = {

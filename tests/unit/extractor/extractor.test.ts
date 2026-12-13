@@ -41,7 +41,7 @@ describe('extractPostFeatures connection levels', () => {
     `);
 
     const features = extractPostFeatures(root);
-    expect(features.connectionLevel).toBe('following');
+    expect(features.facts.connectionLevel).toBe('following');
   });
 
   it('detects following when token has no bullet separators', () => {
@@ -53,7 +53,7 @@ describe('extractPostFeatures connection levels', () => {
     `);
 
     const features = extractPostFeatures(root);
-    expect(features.connectionLevel).toBe('following');
+    expect(features.facts.connectionLevel).toBe('following');
   });
 
   it('does not treat plain body text as following connection level', () => {
@@ -65,7 +65,7 @@ describe('extractPostFeatures connection levels', () => {
     `);
 
     const features = extractPostFeatures(root);
-    expect(features.connectionLevel).toBeNull();
+    expect(features.facts.connectionLevel).toBeNull();
   });
 
   it('detects following from follow control aria-label when actor line omits following token', () => {
@@ -78,7 +78,7 @@ describe('extractPostFeatures connection levels', () => {
     `);
 
     const features = extractPostFeatures(root);
-    expect(features.connectionLevel).toBe('following');
+    expect(features.facts.connectionLevel).toBe('following');
   });
 
   it('detects following from unfollow control when follow control metadata is missing', () => {
@@ -91,7 +91,7 @@ describe('extractPostFeatures connection levels', () => {
     `);
 
     const features = extractPostFeatures(root);
-    expect(features.connectionLevel).toBe('following');
+    expect(features.facts.connectionLevel).toBe('following');
   });
 
   it('does not treat plain follow button as already following', () => {
@@ -104,7 +104,7 @@ describe('extractPostFeatures connection levels', () => {
     `);
 
     const features = extractPostFeatures(root);
-    expect(features.connectionLevel).toBeNull();
+    expect(features.facts.connectionLevel).toBeNull();
   });
 
   it('detects following when actor text collapses with adjacent words', () => {
@@ -116,7 +116,7 @@ describe('extractPostFeatures connection levels', () => {
     `);
 
     const features = extractPostFeatures(root);
-    expect(features.connectionLevel).toBe('following');
+    expect(features.facts.connectionLevel).toBe('following');
   });
 
   it('detects following from profile link text without actor data-view-name attributes', () => {
@@ -132,7 +132,7 @@ describe('extractPostFeatures connection levels', () => {
     `);
 
     const features = extractPostFeatures(root);
-    expect(features.connectionLevel).toBe('following');
+    expect(features.facts.connectionLevel).toBe('following');
   });
 
   it('prefers top-level author following signal over commenter connection labels', () => {
@@ -162,7 +162,7 @@ describe('extractPostFeatures connection levels', () => {
     }
 
     const features = extractPostFeatures(root, contentRoot);
-    expect(features.connectionLevel).toBe('following');
+    expect(features.facts.connectionLevel).toBe('following');
   });
 });
 
@@ -176,6 +176,6 @@ describe('extractPostFeatures profile type fallback', () => {
     `);
 
     const features = extractPostFeatures(root);
-    expect(features.profileType).toBe('individual');
+    expect(features.facts.profileType).toBe('individual');
   });
 });

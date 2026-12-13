@@ -6,8 +6,9 @@ import {
   ensureFloatingOptionsPanel,
   removeFloatingOptionsPanel
 } from '../../../src/content/render';
+import { extractPostFeatures } from '../../../src/content/extractor';
 import { ALL_CATEGORIES } from '../../../src/shared/schema';
-import type { CategoryActions, FilterSettings, PostDecision, PostFeatures } from '../../../src/shared/types';
+import type { CategoryActions, FilterSettings, PostDecision, DecisionReason } from '../../../src/shared/types';
 
 const FLOATING_PANEL_LAYOUT_STORAGE_KEY = 'cleanedin:floating-panel-layout:v1';
 const localStorageState = new Map<string, string>();
@@ -32,15 +33,8 @@ function createCategoryActions(action: 'show' | 'hide' = 'show'): CategoryAction
   );
 }
 
-function emptyReasonContext(): PostDecision['reasonContext'] {
-  return {
-    matchedKeyword: null,
-    missingKeywords: [],
-    matchedName: null,
-    matchedConnectionLevel: null,
-    matchedProfileType: null,
-    ageLimitDays: null
-  };
+function hidden(reason: DecisionReason): PostDecision {
+  return { hide: true, reasons: [reason], primaryReason: reason, isUnknown: false };
 }
 
 const settings: FilterSettings = {
@@ -74,32 +68,16 @@ const settings: FilterSettings = {
   schemaVersion: 6
 };
 
-const hideDecision: PostDecision = {
-  hide: true,
-  reasons: ['category_match'],
-  isUnknown: false,
-  hiddenCategory: 'ad',
-  reasonContext: emptyReasonContext()
-};
+const hideDecision = hidden({ kind: 'category_match', category: 'ad' });
 
-function buildPost(postId = 'urn:li:activity:test'): PostFeatures {
+function buildPost(postId = 'urn:li:activity:test') {
   const root = document.createElement('article');
   root.setAttribute('data-urn', postId);
   document.body.appendChild(root);
-
-  return {
-    postId,
-    root,
-    hasTimestamp: false,
-    ageHours: null,
-    leadText: 'test',
-    actorNames: [],
-    connectionLevel: null,
-    profileType: null,
-    labels: new Set(['ad']),
-    textContent: 'test',
-    links: []
-  };
+  const post = extractPostFeatures(root);
+  post.identity.postId = postId;
+  post.facts.labels = ['ad'];
+  return post;
 }
 
 function mockElementRect(element: HTMLElement, width: number, height = 400): void {
@@ -132,7 +110,7 @@ describe('render temporary reveal lifecycle', () => {
     const post = buildPost();
 
     applyPostRendering(post, hideDecision, settings);
-    expect(post.root.classList.contains('cleanedin-hidden')).toBe(true);
+    expect(post.handle.root.classList.contains('cleanedin-hidden')).toBe(true);
     expect(document.querySelector('.cleanedin-badge span')?.textContent).toBe('Post hidden: ads/promoted');
 
     const badgeButton = document.querySelector<HTMLButtonElement>('.cleanedin-badge button');
@@ -140,87 +118,54 @@ describe('render temporary reveal lifecycle', () => {
     badgeButton?.click();
 
     applyPostRendering(post, hideDecision, settings);
-    expect(post.root.classList.contains('cleanedin-hidden')).toBe(false);
+    expect(post.handle.root.classList.contains('cleanedin-hidden')).toBe(false);
 
     clearTemporaryReveals();
     applyPostRendering(post, hideDecision, settings);
-    expect(post.root.classList.contains('cleanedin-hidden')).toBe(true);
+    expect(post.handle.root.classList.contains('cleanedin-hidden')).toBe(true);
 
-    post.root.remove();
+    post.handle.root.remove();
   });
 
   it('renders category badge with actor name for reactions', () => {
     const post = buildPost();
-    post.labels = new Set(['liked']);
-    post.actorNames = ['Sample Person'];
+    post.facts.labels = ['liked'];
+    post.facts.actorNames = ['Sample Person'];
 
-    const decision: PostDecision = {
-      hide: true,
-      reasons: ['category_match'],
-      isUnknown: false,
-      hiddenCategory: 'liked',
-      reasonContext: emptyReasonContext()
-    };
+    const decision = hidden({ kind: 'category_match', category: 'liked' });
 
     applyPostRendering(post, decision, settings);
     expect(document.querySelector('.cleanedin-badge span')?.textContent).toBe('Post hidden: liked by Sample Person');
 
-    post.root.remove();
+    post.handle.root.remove();
   });
 
   it('renders connection-level badge context for following authors filter', () => {
     const post = buildPost();
-    post.connectionLevel = 'following';
+    post.facts.connectionLevel = 'following';
 
-    const decision: PostDecision = {
-      hide: true,
-      reasons: ['connection_level_match'],
-      isUnknown: false,
-      hiddenCategory: null,
-      reasonContext: {
-        ...emptyReasonContext(),
-        matchedConnectionLevel: 'following'
-      }
-    };
+    const decision = hidden({ kind: 'connection_level_match', matchedConnectionLevel: 'following' });
 
     applyPostRendering(post, decision, settings);
     expect(document.querySelector('.cleanedin-badge span')?.textContent).toBe('Post hidden (following)');
 
-    post.root.remove();
+    post.handle.root.remove();
   });
 
   it('renders keyword and name context in badges', () => {
     const post = buildPost();
 
-    const keywordDecision: PostDecision = {
-      hide: true,
-      reasons: ['exclude_keyword_match'],
-      isUnknown: false,
-      hiddenCategory: null,
-      reasonContext: {
-        ...emptyReasonContext(),
-        matchedKeyword: 'crypto'
-      }
-    };
+    const keywordDecision = hidden({ kind: 'exclude_keyword_match', matchedKeyword: 'crypto' });
 
     applyPostRendering(post, keywordDecision, settings);
     expect(document.querySelector('.cleanedin-badge span')?.textContent).toBe('Post hidden (keyword: "crypto")');
 
-    const nameDecision: PostDecision = {
-      hide: true,
-      reasons: ['hidden_name_match'],
-      isUnknown: false,
-      hiddenCategory: null,
-      reasonContext: {
-        ...emptyReasonContext(),
-        matchedName: 'acme inc'
-      }
-    };
+    const nameDecision = hidden({ kind: 'hidden_name_match', matchedName: 'acme inc' });
 
     applyPostRendering(post, nameDecision, settings);
     expect(document.querySelector('.cleanedin-badge span')?.textContent).toBe('Post hidden (name: Acme Inc)');
 
-    post.root.remove();
+    post.handle.root.remove();
   });
 
   it('keeps a single badge per hidden post across repeated renders', () => {
@@ -230,9 +175,9 @@ describe('render temporary reveal lifecycle', () => {
     applyPostRendering(post, hideDecision, settings);
 
     expect(document.querySelectorAll('.cleanedin-badge').length).toBe(1);
-    expect(post.root.classList.contains('cleanedin-hidden')).toBe(true);
+    expect(post.handle.root.classList.contains('cleanedin-hidden')).toBe(true);
 
-    post.root.remove();
+    post.handle.root.remove();
   });
 
   it('removes stale orphan badge when a post rerenders with the same post id', () => {
@@ -240,14 +185,14 @@ describe('render temporary reveal lifecycle', () => {
     applyPostRendering(firstPost, hideDecision, settings);
     expect(document.querySelectorAll('.cleanedin-badge').length).toBe(1);
 
-    firstPost.root.remove();
+    firstPost.handle.root.remove();
 
     const rerenderedRoot = document.createElement('article');
     rerenderedRoot.setAttribute('data-urn', 'urn:li:activity:rerender');
     document.body.appendChild(rerenderedRoot);
-    const secondPost: PostFeatures = {
+    const secondPost = {
       ...firstPost,
-      root: rerenderedRoot
+      handle: { root: rerenderedRoot, contentRoot: rerenderedRoot }
     };
 
     applyPostRendering(secondPost, hideDecision, settings);
@@ -265,16 +210,16 @@ describe('render temporary reveal lifecycle', () => {
     const badgeButton = document.querySelector<HTMLButtonElement>('.cleanedin-badge button');
     expect(badgeButton).not.toBeNull();
     badgeButton?.click();
-    expect(firstPost.root.classList.contains('cleanedin-hidden')).toBe(false);
+    expect(firstPost.handle.root.classList.contains('cleanedin-hidden')).toBe(false);
 
-    firstPost.root.remove();
+    firstPost.handle.root.remove();
 
     const rerenderedRoot = document.createElement('article');
     rerenderedRoot.setAttribute('data-urn', 'urn:li:activity:show-once');
     document.body.appendChild(rerenderedRoot);
-    const secondPost: PostFeatures = {
+    const secondPost = {
       ...firstPost,
-      root: rerenderedRoot
+      handle: { root: rerenderedRoot, contentRoot: rerenderedRoot }
     };
 
     applyPostRendering(secondPost, hideDecision, settings);
