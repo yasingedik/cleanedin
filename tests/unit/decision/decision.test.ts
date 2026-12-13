@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { decidePostVisibility } from '../../../src/content/decision';
+import { decidePostVisibility } from '../../../src/features/linkedin/decision';
 import { ALL_CATEGORIES } from '../../../src/shared/schema';
-import type { CategoryActions, FilterSettings, PostFeatures } from '../../../src/shared/types';
+import type { CategoryActions, FilterSettings, PostFacts } from '../../../src/shared/types';
 
 function createCategoryActions(action: 'show' | 'hide' = 'show'): CategoryActions {
   return ALL_CATEGORIES.reduce(
@@ -47,19 +47,18 @@ function makeSettings(overrides: Partial<FilterSettings> = {}): FilterSettings {
   };
 }
 
-function makePost(overrides: Partial<PostFeatures> = {}): PostFeatures {
+const NOW = 1_800_000_000_000;
+
+function makePost(overrides: Partial<PostFacts> = {}): PostFacts {
   return {
-    postId: 'p1',
-    root: document.createElement('article'),
     hasTimestamp: false,
-    ageHours: null,
+    publishedAtMs: null,
     leadText: 'default content',
     actorNames: [],
     connectionLevel: null,
     profileType: null,
-    labels: new Set(),
+    labels: [],
     textContent: 'default content',
-    links: [],
     ...overrides
   };
 }
@@ -67,11 +66,11 @@ function makePost(overrides: Partial<PostFeatures> = {}): PostFeatures {
 describe('decidePostVisibility', () => {
   it('hides category when its action is hide', () => {
     const settings = makeSettings();
-    const post = makePost({ labels: new Set(['ad']) });
+    const post = makePost({ labels: ['ad'] });
 
-    const decision = decidePostVisibility(post, settings);
+    const decision = decidePostVisibility(post, settings, NOW);
     expect(decision.hide).toBe(true);
-    expect(decision.hiddenCategory).toBe('ad');
+    expect(decision.primaryReason).toEqual({ kind: 'category_match', category: 'ad' });
   });
 
   it('does not hide include keywords when action is off', () => {
@@ -81,7 +80,7 @@ describe('decidePostVisibility', () => {
     });
     const post = makePost({ textContent: 'No cloud keyword here' });
 
-    const decision = decidePostVisibility(post, settings);
+    const decision = decidePostVisibility(post, settings, NOW);
     expect(decision.hide).toBe(false);
   });
 
@@ -92,10 +91,10 @@ describe('decidePostVisibility', () => {
     });
     const post = makePost({ textContent: 'No keyword here' });
 
-    const decision = decidePostVisibility(post, settings);
+    const decision = decidePostVisibility(post, settings, NOW);
     expect(decision.hide).toBe(true);
-    expect(decision.reasons).toContain('include_keyword_miss');
-    expect(decision.reasonContext.missingKeywords).toEqual(['cloud']);
+    expect(decision.primaryReason?.kind).toBe('include_keyword_miss');
+    expect(decision.primaryReason).toMatchObject({ missingKeywords: ['cloud'] });
   });
 
   it('tracks matched exclude keyword for badge context', () => {
@@ -105,29 +104,29 @@ describe('decidePostVisibility', () => {
     });
     const post = makePost({ textContent: 'This mentions crypto markets.' });
 
-    const decision = decidePostVisibility(post, settings);
+    const decision = decidePostVisibility(post, settings, NOW);
     expect(decision.hide).toBe(true);
-    expect(decision.reasons).toContain('exclude_keyword_match');
-    expect(decision.reasonContext.matchedKeyword).toBe('crypto');
+    expect(decision.primaryReason?.kind).toBe('exclude_keyword_match');
+    expect(decision.primaryReason).toMatchObject({ matchedKeyword: 'crypto' });
   });
 
   it('hides old posts when age filter action is hide', () => {
     const settings = makeSettings({ ageFilter: { maxAgeDays: 2, action: 'hide' } });
-    const post = makePost({ ageHours: 24 * 4, hasTimestamp: true });
+    const post = makePost({ publishedAtMs: NOW - 4 * 86_400_000, hasTimestamp: true });
 
-    const decision = decidePostVisibility(post, settings);
+    const decision = decidePostVisibility(post, settings, NOW);
     expect(decision.hide).toBe(true);
-    expect(decision.reasons).toContain('age_exceeded');
+    expect(decision.primaryReason?.kind).toBe('age_exceeded');
   });
 
   it('hides when hidden name list matches actor names', () => {
     const settings = makeSettings({ hiddenNames: ['acme inc'], hiddenNamesAction: 'hide' });
     const post = makePost({ actorNames: ['acme inc'], leadText: 'Acme Inc reposted this • 2d' });
 
-    const decision = decidePostVisibility(post, settings);
+    const decision = decidePostVisibility(post, settings, NOW);
     expect(decision.hide).toBe(true);
-    expect(decision.reasons).toContain('hidden_name_match');
-    expect(decision.reasonContext.matchedName).toBe('acme inc');
+    expect(decision.primaryReason?.kind).toBe('hidden_name_match');
+    expect(decision.primaryReason).toMatchObject({ matchedName: 'acme inc' });
   });
 
   it('hides when selected connection level matches', () => {
@@ -141,10 +140,10 @@ describe('decidePostVisibility', () => {
     });
     const post = makePost({ connectionLevel: 'second' });
 
-    const decision = decidePostVisibility(post, settings);
+    const decision = decidePostVisibility(post, settings, NOW);
     expect(decision.hide).toBe(true);
-    expect(decision.reasons).toContain('connection_level_match');
-    expect(decision.reasonContext.matchedConnectionLevel).toBe('second');
+    expect(decision.primaryReason?.kind).toBe('connection_level_match');
+    expect(decision.primaryReason).toMatchObject({ matchedConnectionLevel: 'second' });
   });
 
   it('hides when selected profile type matches', () => {
@@ -158,8 +157,54 @@ describe('decidePostVisibility', () => {
     });
     const post = makePost({ profileType: 'company' });
 
-    const decision = decidePostVisibility(post, settings);
+    const decision = decidePostVisibility(post, settings, NOW);
     expect(decision.hide).toBe(true);
-    expect(decision.reasons).toContain('profile_type_match');
+    expect(decision.primaryReason?.kind).toBe('profile_type_match');
+  });
+});
+
+it('advances the age of the same facts only when the supplied clock crosses the limit', () => {
+  const settings = makeSettings({ ageFilter: { maxAgeDays: 2, action: 'hide' } });
+  const post = makePost({ hasTimestamp: true, publishedAtMs: NOW - 2 * 86_400_000 });
+  expect(decidePostVisibility(post, settings, NOW).hide).toBe(false);
+  expect(decidePostVisibility(post, settings, NOW + 1).primaryReason).toEqual({
+    kind: 'age_exceeded', ageLimitDays: 2
+  });
+  expect(decidePostVisibility(post, settings, NOW - 1).hide).toBe(false);
+});
+
+it('does not invent age or relationship matches for absent and unreadable timestamps', () => {
+  const settings = makeSettings({ ageFilter: { maxAgeDays: 1, action: 'hide' } });
+  settings.connectionLevelActions.first = 'hide';
+  settings.profileTypeActions.other = 'hide';
+  for (const hasTimestamp of [false, true]) {
+    const post = makePost({ hasTimestamp });
+    expect(decidePostVisibility(post, settings, NOW)).toEqual({
+      hide: false, primaryReason: null, reasons: [], isUnknown: true
+    });
+  }
+});
+
+it('preserves classifier order, literal inclusion and secondary explanations without mutating facts', () => {
+  const post = makePost({ textContent: 'ACME. Tool [v2]', labels: ['video', 'ad', 'liked'] });
+  const settings = makeSettings({
+    includeKeywords: ['absent', '[v2]'], includeKeywordsAction: 'hide',
+    excludeKeywords: ['acme.'], excludeKeywordsAction: 'hide',
+    hiddenNames: ['acme tool'], hiddenNamesAction: 'hide'
+  });
+  settings.categoryActions.liked = 'hide';
+  const before = structuredClone(post);
+  const result = decidePostVisibility(post, settings, NOW);
+  expect(result.reasons).toEqual([
+    { kind: 'category_match', category: 'ad' },
+    { kind: 'category_match', category: 'liked' },
+    { kind: 'exclude_keyword_match', matchedKeyword: 'acme.' },
+    { kind: 'hidden_name_match', matchedName: 'acme tool' }
+  ]);
+  expect(result.primaryReason).toEqual(result.reasons[0]);
+  expect(post).toEqual(before);
+  settings.enabled = false;
+  expect(decidePostVisibility(post, settings, NOW)).toEqual({
+    hide: false, primaryReason: null, reasons: [], isUnknown: false
   });
 });

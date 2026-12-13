@@ -1,10 +1,9 @@
 import { afterEach, expect, it } from 'vitest';
-import { decidePostVisibility } from '../../src/content/decision';
 import {
   applyPostRendering,
   clearTemporaryReveals
 } from '../../src/content/render';
-import { features, settings } from '../fixtures/baseline/helpers';
+import { evaluate as evaluatePost, features, settings } from '../fixtures/baseline/helpers';
 
 afterEach(() => {
   clearTemporaryReveals();
@@ -25,8 +24,8 @@ it.each([
     excludeKeywords: [payload]
   });
   const post = features(root);
-  const decision = decidePostVisibility(post, config);
-  expect(decision.reasons).toEqual(['exclude_keyword_match']);
+  const decision = evaluatePost(post, config);
+  expect(decision.reasons.map((reason) => reason.kind)).toEqual(['exclude_keyword_match']);
   applyPostRendering(post, decision, config);
   const badge = root.previousElementSibling!;
   expect(badge.querySelector('span')?.textContent).toBe(

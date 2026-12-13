@@ -1,5 +1,5 @@
 import { classifyPost } from './classifier';
-import { decidePostVisibility } from './decision';
+import { decidePostVisibility } from '../features/linkedin/decision';
 import { extractPostFeatures } from './extractor';
 import {
   findNearestPostTarget,
@@ -96,25 +96,27 @@ function evaluatePostTarget(target: PostTarget): void {
     return;
   }
 
-  const features = extractPostFeatures(target.renderRoot, target.featureRoot);
-  const result = classifyPost(features);
-  features.labels = result.labels;
+  const nowMs = Date.now();
+  const post = extractPostFeatures(target.renderRoot, target.featureRoot, nowMs);
+  const { facts, identity, handle } = post;
+  const result = classifyPost(post);
+  facts.labels = [...result.labels];
 
-  const decision = decidePostVisibility(features, activeSettings);
-  applyPostRendering(features, decision, activeSettings);
+  const decision = decidePostVisibility(facts, activeSettings, nowMs);
+  applyPostRendering(post, decision, activeSettings);
 
   if (activeSettings.debug) {
     root.setAttribute('data-cleanedin-labels', [...result.labels].join(','));
     root.setAttribute('data-cleanedin-confidence', result.confidence);
     root.setAttribute('data-cleanedin-decision', decision.hide ? 'hide' : 'show');
-    root.setAttribute('data-cleanedin-reasons', decision.reasons.join(','));
-    root.setAttribute('data-cleanedin-connection-level', features.connectionLevel ?? '');
-    root.setAttribute('data-cleanedin-profile-type', features.profileType ?? '');
-    root.setAttribute('data-cleanedin-actor-names', features.actorNames.join('|'));
-    root.setAttribute('data-cleanedin-post-id-source', features.postIdSource ?? '');
-    root.setAttribute('data-cleanedin-feature-root', features.contentRoot?.getAttribute('data-view-name') ?? '');
-    if (typeof features.ageHours === 'number') {
-      root.setAttribute('data-cleanedin-age-days', (features.ageHours / 24).toFixed(2));
+    root.setAttribute('data-cleanedin-reasons', decision.reasons.map((reason) => reason.kind).join(','));
+    root.setAttribute('data-cleanedin-connection-level', facts.connectionLevel ?? '');
+    root.setAttribute('data-cleanedin-profile-type', facts.profileType ?? '');
+    root.setAttribute('data-cleanedin-actor-names', facts.actorNames.join('|'));
+    root.setAttribute('data-cleanedin-post-id-source', identity.source);
+    root.setAttribute('data-cleanedin-feature-root', handle.contentRoot.getAttribute('data-view-name') ?? '');
+    if (facts.publishedAtMs !== null) {
+      root.setAttribute('data-cleanedin-age-days', ((nowMs - facts.publishedAtMs) / 86_400_000).toFixed(2));
     } else {
       root.removeAttribute('data-cleanedin-age-days');
     }

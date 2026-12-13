@@ -114,6 +114,7 @@ export function checkPlan(profile, npmPath) {
       ...[
         'lint',
         'typecheck',
+        'typecheck:core',
         'test',
         'test:fixtures',
         'test:security',

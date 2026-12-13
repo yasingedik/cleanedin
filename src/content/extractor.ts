@@ -1,5 +1,6 @@
-import type { ConnectionLevel, PostFeatures, ProfileType } from '../shared/types';
-import { derivePostIdentity } from './post-id';
+import type { ConnectionLevel, ProfileType } from '../features/linkedin/types';
+import type { ExtractedPost } from './post';
+import { derivePostIdentity, fnv1aHash } from './post-id';
 
 const RELATIVE_TOKEN_PATTERN =
   /(\d+)\s*(years?|yrs?|yr|y|months?|mos?|mo|weeks?|wks?|wk|w|days?|d|hours?|hrs?|hr|h|minutes?|mins?|min|m(?!o\b)|seconds?|secs?|sec|s)\b/gi;
@@ -118,13 +119,13 @@ function extractTimestampText(root: HTMLElement, leadText: string): string | nul
   return null;
 }
 
-function parseDateHours(raw: string): number | null {
+function parseDateHours(raw: string, nowMs: number): number | null {
   const parsedDate = Date.parse(raw);
   if (Number.isNaN(parsedDate)) {
     return null;
   }
 
-  const deltaHours = (Date.now() - parsedDate) / (1000 * 60 * 60);
+  const deltaHours = (nowMs - parsedDate) / (1000 * 60 * 60);
   return deltaHours >= 0 ? deltaHours : null;
 }
 
@@ -151,7 +152,7 @@ function parseRelativeHours(raw: string): number | null {
   return tokenCount > 0 ? totalHours : null;
 }
 
-export function parseAgeHours(rawTimestamp: string | null): number | null {
+export function parseAgeHours(rawTimestamp: string | null, nowMs = Date.now()): number | null {
   if (!rawTimestamp) {
     return null;
   }
@@ -160,7 +161,7 @@ export function parseAgeHours(rawTimestamp: string | null): number | null {
   const looksLikeDate = /\d{4}-\d{2}-\d{2}/.test(source) || /\d{1,2}:\d{2}/.test(source) || source.includes('t');
 
   if (looksLikeDate) {
-    const parsed = parseDateHours(source);
+    const parsed = parseDateHours(source, nowMs);
     if (parsed !== null) {
       return parsed;
     }
@@ -171,7 +172,7 @@ export function parseAgeHours(rawTimestamp: string | null): number | null {
     return relative;
   }
 
-  return parseDateHours(source);
+  return parseDateHours(source, nowMs);
 }
 
 function extractLinks(root: HTMLElement): string[] {
@@ -485,28 +486,37 @@ function extractProfileType(
   return 'other';
 }
 
-export function extractPostFeatures(root: HTMLElement, contentRoot: HTMLElement = root): PostFeatures {
+export function extractPostFeatures(
+  root: HTMLElement, contentRoot: HTMLElement = root, nowMs = Date.now()
+): ExtractedPost {
   const sourceRoot = contentRoot;
   const leadText = extractLeadText(sourceRoot);
   const timestampText = extractTimestampText(sourceRoot, leadText);
-  const ageHours = parseAgeHours(timestampText);
+  const ageHours = parseAgeHours(timestampText, nowMs);
   const actorNames = extractActorNames(sourceRoot, leadText);
   const connectionLevel = extractConnectionLevel(sourceRoot, leadText);
-  const postIdentity = derivePostIdentity(root, sourceRoot);
+  const profileType = extractProfileType(sourceRoot, leadText, actorNames, connectionLevel);
+  const textContent = normalizeText(sourceRoot.textContent ?? '');
+  const links = extractLinks(sourceRoot);
 
   return {
-    postId: postIdentity.postId,
-    postIdSource: postIdentity.source,
-    root,
-    contentRoot: sourceRoot,
-    hasTimestamp: Boolean(timestampText),
-    ageHours,
-    leadText: leadText.toLowerCase(),
-    actorNames,
-    connectionLevel,
-    profileType: extractProfileType(sourceRoot, leadText, actorNames, connectionLevel),
-    labels: new Set(),
-    textContent: normalizeText(sourceRoot.textContent ?? ''),
-    links: extractLinks(sourceRoot)
+    handle: { root, contentRoot },
+    observedAtMs: nowMs,
+    identity: derivePostIdentity(root, contentRoot),
+    // Fingerprint source observations, not clock-derived age or logical ID.
+    contentRevision: fnv1aHash(JSON.stringify([
+      textContent, leadText, actorNames, connectionLevel, profileType, timestampText, links
+    ])),
+    links,
+    facts: {
+      hasTimestamp: Boolean(timestampText),
+      publishedAtMs: ageHours === null ? null : nowMs - ageHours * 3_600_000,
+      leadText: leadText.toLowerCase(),
+      actorNames,
+      connectionLevel,
+      profileType,
+      labels: [],
+      textContent
+    }
   };
 }

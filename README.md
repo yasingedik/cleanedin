@@ -62,6 +62,7 @@ Detailed guide: `docs/local-browser-testing.md`.
 ```bash
 npm run lint
 npm run typecheck
+npm run typecheck:core
 npm run test
 npm run test:fixtures
 npm run build
@@ -108,7 +109,9 @@ Release steps are documented in `docs/release-checklist.md`.
 
 - `entrypoints/`: WXT content script, service worker and popup document
 - `wxt.config.ts` and `manifest.json`: MV3 build settings and shared extension metadata
-- `src/content/`: root detection, extraction, classifier, decision engine, rendering
+- `src/content/`: root detection, extraction, classifier, rendering
+- `src/core/`: generic text, time and decision helpers
+- `src/features/linkedin/`: plain facts, filter predicates and typed reasons
 - `src/popup/`: popup UI and field edits
 - `src/platform/`: extension API contracts and WXT implementation
 - `src/settings/`: schema, migrations, import/export, serialized updates, storage and panel preferences

@@ -33,6 +33,8 @@
     "dev": "wxt -b chrome --mv3",
     "lint": "eslint wxt.config.ts \"entrypoints/**/*.ts\" \"src/**/*.{ts,tsx}\" \"tests/**/*.{ts,tsx}\"",
     "typecheck": "tsc --noEmit",
+    "typecheck:core": "tsc -p tsconfig.core.json",
+    "test:core": "npm run typecheck:core && vitest run --project core",
     "test": "vitest run tests/unit",
     "test:fixtures": "vitest run tests/fixtures",
     "test:security": "vitest run tests/security",

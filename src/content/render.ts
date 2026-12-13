@@ -1,6 +1,7 @@
 import type { PageStorage } from '../platform/contracts';
 import { PANEL_LAYOUT_KEY } from '../settings/panel-preferences';
-import type { FilterSettings, PostDecision, PostFeatures } from '../shared/types';
+import type { FilterSettings, PostDecision, PostFacts } from '../features/linkedin/types';
+import type { ExtractedPost } from './post';
 
 const HIDDEN_CLASS = 'cleanedin-hidden';
 const BADGE_CLASS = 'cleanedin-badge';
@@ -959,16 +960,6 @@ const PROFILE_TYPE_LABELS = {
 
 const REACTION_CATEGORIES = new Set(['liked', 'loved', 'supported', 'celebrated', 'funny', 'insightful', 'commented']);
 
-const DECISION_REASON_LABELS = {
-  category_match: 'category rule',
-  include_keyword_miss: 'missing include keyword',
-  exclude_keyword_match: 'exclude keyword',
-  hidden_name_match: 'hidden name',
-  connection_level_match: 'connection level',
-  profile_type_match: 'profile type',
-  age_exceeded: 'age limit'
-} as const;
-
 function formatActorName(raw: string | null): string | null {
   if (!raw) {
     return null;
@@ -989,11 +980,11 @@ function formatActorName(raw: string | null): string | null {
     .join(' ');
 }
 
-function getPrimaryActorName(post: PostFeatures): string | null {
+function getPrimaryActorName(post: PostFacts): string | null {
   return formatActorName(post.actorNames[0] ?? null);
 }
 
-function formatKeywordList(keywords: string[]): string {
+function formatKeywordList(keywords: readonly string[]): string {
   return keywords
     .map((keyword) => keyword.trim())
     .filter(Boolean)
@@ -1002,123 +993,55 @@ function formatKeywordList(keywords: string[]): string {
     .join(', ');
 }
 
-function getBadgeTone(post: PostFeatures, decision: PostDecision): string {
-  if (decision.hiddenCategory) {
-    if (decision.hiddenCategory === 'ad') {
-      return 'ad';
-    }
-
-    if (decision.hiddenCategory === 'suggested' || decision.hiddenCategory === 'recommendation') {
-      return 'suggested';
-    }
-
-    if (REACTION_CATEGORIES.has(decision.hiddenCategory)) {
-      return 'reaction';
-    }
-
-    if (decision.hiddenCategory === 'followed') {
-      return 'connection';
-    }
-
-    return 'media';
+function getBadgeTone({ primaryReason: reason }: PostDecision): string {
+  switch (reason?.kind) {
+    case 'category_match':
+      if (reason.category === 'ad') return 'ad';
+      if (reason.category === 'suggested' || reason.category === 'recommendation') return 'suggested';
+      if (REACTION_CATEGORIES.has(reason.category)) return 'reaction';
+      return reason.category === 'followed' ? 'connection' : 'media';
+    case 'connection_level_match': return 'connection';
+    case 'profile_type_match': return 'profile';
+    case 'hidden_name_match': return 'name';
+    case 'age_exceeded': return 'age';
+    case 'include_keyword_miss':
+    case 'exclude_keyword_match': return 'keyword';
+    default: return 'generic';
   }
-
-  if (decision.reasons.includes('connection_level_match')) {
-    return 'connection';
-  }
-
-  if (decision.reasons.includes('profile_type_match')) {
-    return 'profile';
-  }
-
-  if (decision.reasons.includes('hidden_name_match')) {
-    return 'name';
-  }
-
-  if (decision.reasons.includes('age_exceeded')) {
-    return 'age';
-  }
-
-  if (decision.reasons.includes('include_keyword_miss') || decision.reasons.includes('exclude_keyword_match')) {
-    return 'keyword';
-  }
-
-  return 'generic';
 }
 
-function badgeText(post: PostFeatures, decision: PostDecision, settings: FilterSettings): string {
-  const context = decision.reasonContext;
-
-  if (decision.hiddenCategory) {
-    const category = decision.hiddenCategory;
-    const actorName = getPrimaryActorName(post);
-    const matchedConnectionLevel = context.matchedConnectionLevel ?? post.connectionLevel;
-
-    if (category === 'followed' && matchedConnectionLevel) {
-      return `Post hidden (${CONNECTION_LEVEL_LABELS[matchedConnectionLevel]})`;
+function badgeText(post: PostFacts, { primaryReason: reason }: PostDecision): string {
+  switch (reason?.kind) {
+    case 'category_match': {
+      const { category } = reason;
+      const actorName = getPrimaryActorName(post);
+      if (category === 'followed' && post.connectionLevel) {
+        return `Post hidden (${CONNECTION_LEVEL_LABELS[post.connectionLevel]})`;
+      }
+      if (category === 'followed' && actorName) return `Post hidden: followed by ${actorName}`;
+      if (REACTION_CATEGORIES.has(category) && actorName) {
+        return `Post hidden: ${CATEGORY_BADGE_LABELS[category]} by ${actorName}`;
+      }
+      return `Post hidden: ${CATEGORY_BADGE_LABELS[category]}`;
     }
-
-    if (category === 'followed' && actorName) {
-      return `Post hidden: followed by ${actorName}`;
+    case 'connection_level_match':
+      return `Post hidden (${CONNECTION_LEVEL_LABELS[reason.matchedConnectionLevel]})`;
+    case 'profile_type_match':
+      return `Post hidden (${PROFILE_TYPE_LABELS[reason.matchedProfileType]})`;
+    case 'age_exceeded': {
+      const days = reason.ageLimitDays;
+      return `Post hidden (older than ${days} day${days === 1 ? '' : 's'})`;
     }
-
-    if (REACTION_CATEGORIES.has(category) && actorName) {
-      return `Post hidden: ${CATEGORY_BADGE_LABELS[category]} by ${actorName}`;
+    case 'hidden_name_match': {
+      const name = formatActorName(reason.matchedName) ?? getPrimaryActorName(post);
+      return name ? `Post hidden (name: ${name})` : 'Post hidden (name filter)';
     }
-
-    return `Post hidden: ${CATEGORY_BADGE_LABELS[category]}`;
+    case 'exclude_keyword_match':
+      return `Post hidden (keyword: "${reason.matchedKeyword}")`;
+    case 'include_keyword_miss':
+      return `Post hidden (missing include: ${formatKeywordList(reason.missingKeywords)})`;
+    default: return 'Post hidden (rule match)';
   }
-
-  if (decision.reasons.includes('connection_level_match')) {
-    const matchedConnectionLevel = context.matchedConnectionLevel ?? post.connectionLevel;
-    if (matchedConnectionLevel) {
-      return `Post hidden (${CONNECTION_LEVEL_LABELS[matchedConnectionLevel]})`;
-    }
-
-    return 'Post hidden (connection level)';
-  }
-
-  if (decision.reasons.includes('profile_type_match')) {
-    const matchedProfileType = context.matchedProfileType ?? post.profileType;
-    if (matchedProfileType) {
-      return `Post hidden (${PROFILE_TYPE_LABELS[matchedProfileType]})`;
-    }
-
-    return 'Post hidden (profile type)';
-  }
-
-  if (decision.reasons.includes('age_exceeded')) {
-    const days = context.ageLimitDays ?? settings.ageFilter.maxAgeDays;
-    if (typeof days === 'number') {
-      const suffix = days === 1 ? '' : 's';
-      return `Post hidden (older than ${days} day${suffix})`;
-    }
-
-    return 'Post hidden (age limit)';
-  }
-
-  if (decision.reasons.includes('hidden_name_match')) {
-    const matchedName = formatActorName(context.matchedName) ?? getPrimaryActorName(post);
-    return matchedName ? `Post hidden (name: ${matchedName})` : 'Post hidden (name filter)';
-  }
-
-  if (decision.reasons.includes('exclude_keyword_match')) {
-    if (context.matchedKeyword) {
-      return `Post hidden (keyword: "${context.matchedKeyword}")`;
-    }
-
-    return 'Post hidden (exclude keyword)';
-  }
-
-  if (decision.reasons.includes('include_keyword_miss')) {
-    const missingKeywords =
-      context.missingKeywords.length > 0 ? context.missingKeywords : settings.includeKeywords.slice(0, 3);
-    const keywordContext = formatKeywordList(missingKeywords);
-    return keywordContext ? `Post hidden (missing include: ${keywordContext})` : 'Post hidden (missing include keyword)';
-  }
-
-  const reasonText = decision.reasons.map((reason) => DECISION_REASON_LABELS[reason]).join(', ');
-  return `Post hidden (${reasonText || 'rule match'})`;
 }
 
 function isBadgeElement(node: Element | null): node is HTMLElement {
@@ -1176,19 +1099,20 @@ function hidePost(root: HTMLElement): void {
   root.setAttribute('data-cleanedin-hidden', 'true');
 }
 
-function mountBadge(post: PostFeatures, decision: PostDecision, settings: FilterSettings): void {
-  if (!post.root.parentElement) {
+function mountBadge(post: ExtractedPost, decision: PostDecision): void {
+  const { handle: { root }, identity: { postId } } = post;
+  if (!root.parentElement) {
     return;
   }
 
-  const adjacentBadge = findAdjacentBadge(post.root);
-  if (adjacentBadge && adjacentBadge.getAttribute(BADGE_FOR_ATTR) === post.postId) {
+  const adjacentBadge = findAdjacentBadge(root);
+  if (adjacentBadge && adjacentBadge.getAttribute(BADGE_FOR_ATTR) === postId) {
     const textEl = adjacentBadge.querySelector('span');
     if (textEl) {
-      textEl.textContent = badgeText(post, decision, settings);
+      textEl.textContent = badgeText(post.facts, decision);
     }
 
-    adjacentBadge.dataset.cleanedinTone = getBadgeTone(post, decision);
+    adjacentBadge.dataset.cleanedinTone = getBadgeTone(decision);
     return;
   }
 
@@ -1196,38 +1120,38 @@ function mountBadge(post: PostFeatures, decision: PostDecision, settings: Filter
     adjacentBadge.remove();
   }
 
-  removeBadgesByPostId(post.postId);
+  removeBadgesByPostId(postId);
 
-  const existing = findAdjacentBadge(post.root);
+  const existing = findAdjacentBadge(root);
   if (existing) {
     const textEl = existing.querySelector('span');
     if (textEl) {
-      textEl.textContent = badgeText(post, decision, settings);
+      textEl.textContent = badgeText(post.facts, decision);
     }
 
-    existing.dataset.cleanedinTone = getBadgeTone(post, decision);
+    existing.dataset.cleanedinTone = getBadgeTone(decision);
     return;
   }
 
   const badge = document.createElement('div');
   badge.className = BADGE_CLASS;
-  badge.setAttribute(BADGE_FOR_ATTR, post.postId);
+  badge.setAttribute(BADGE_FOR_ATTR, postId);
   badge.setAttribute('data-cleanedin-ui', '1');
-  badge.dataset.cleanedinTone = getBadgeTone(post, decision);
+  badge.dataset.cleanedinTone = getBadgeTone(decision);
 
   const text = document.createElement('span');
-  text.textContent = badgeText(post, decision, settings);
+  text.textContent = badgeText(post.facts, decision);
 
   const button = document.createElement('button');
   button.type = 'button';
   button.textContent = 'Show once';
   button.addEventListener('click', () => {
-    temporaryRevealPostIds.add(post.postId);
-    showPost(post.root, post.postId);
+    temporaryRevealPostIds.add(postId);
+    showPost(root, postId);
   });
 
   badge.append(text, button);
-  post.root.parentElement.insertBefore(badge, post.root);
+  root.parentElement.insertBefore(badge, root);
 }
 
 export function clearTemporaryReveals(): void {
@@ -1267,37 +1191,38 @@ export function removeFloatingOptionsPanel(): void {
   document.getElementById(FLOATING_PANEL_ID)?.remove();
 }
 
-export function applyPostRendering(post: PostFeatures, decision: PostDecision, settings: FilterSettings): void {
-  if (!post.root.isConnected) {
-    temporaryRevealPostIds.delete(post.postId);
-    removeBadgesByPostId(post.postId);
+export function applyPostRendering(post: ExtractedPost, decision: PostDecision, settings: FilterSettings): void {
+  const { handle: { root }, identity: { postId } } = post;
+  if (!root.isConnected) {
+    temporaryRevealPostIds.delete(postId);
+    removeBadgesByPostId(postId);
     return;
   }
 
-  post.root.setAttribute(POST_ID_ATTR, post.postId);
+  root.setAttribute(POST_ID_ATTR, postId);
   pruneStaleBadges();
 
-  if (temporaryRevealPostIds.has(post.postId)) {
-    showPost(post.root, post.postId);
+  if (temporaryRevealPostIds.has(postId)) {
+    showPost(root, postId);
     return;
   }
 
   if (decision.hide) {
-    if (settings.showBadgeOnHidden && !post.root.parentElement) {
+    if (settings.showBadgeOnHidden && !root.parentElement) {
       // Keep post visible when a contextual badge cannot be mounted.
-      showPost(post.root, post.postId);
+      showPost(root, postId);
       return;
     }
 
-    hidePost(post.root);
+    hidePost(root);
     if (settings.showBadgeOnHidden) {
-      mountBadge(post, decision, settings);
+      mountBadge(post, decision);
     } else {
-      removeBadgesByPostId(post.postId);
-      removeAdjacentBadge(post.root);
+      removeBadgesByPostId(postId);
+      removeAdjacentBadge(root);
     }
     return;
   }
 
-  showPost(post.root, post.postId);
+  showPost(root, postId);
 }

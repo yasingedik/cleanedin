@@ -1,11 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { FeedObserver } from '../../src/content/observer';
-import { decidePostVisibility } from '../../src/content/decision';
 import {
   applyPostRendering,
   clearTemporaryReveals
 } from '../../src/content/render';
-import { element, features, settings } from './baseline/helpers';
+import { element, evaluate as evaluatePost, features, settings } from './baseline/helpers';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -28,7 +27,7 @@ it('records missing attribute/text invalidation until an element is inserted (#2
       for (const root of roots) {
         evaluations += 1;
         const post = features(root);
-        applyPostRendering(post, decidePostVisibility(post, config), config);
+        applyPostRendering(post, evaluatePost(post, config), config);
       }
     }
   });
@@ -44,7 +43,7 @@ it('records missing attribute/text invalidation until an element is inserted (#2
     // This is a known limitation, not the desired #29 behavior.
     expect(evaluations).toBe(initial);
     expect(root.classList.contains('cleanedin-hidden')).toBe(false);
-    expect(decidePostVisibility(features(root), config).hide).toBe(true);
+    expect(evaluatePost(features(root), config).hide).toBe(true);
     root.append(document.createElement('span'));
     await vi.advanceTimersByTimeAsync(160);
     expect(evaluations).toBeGreaterThan(initial);

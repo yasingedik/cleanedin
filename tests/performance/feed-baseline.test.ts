@@ -10,12 +10,11 @@ import {
   findPostTargets
 } from '../../src/content/feed-root';
 import { FeedObserver } from '../../src/content/observer';
-import { decidePostVisibility } from '../../src/content/decision';
 import {
   applyPostRendering,
   clearTemporaryReveals
 } from '../../src/content/render';
-import { features, settings } from '../fixtures/baseline/helpers';
+import { evaluate as evaluatePost, features, settings } from '../fixtures/baseline/helpers';
 import type { FilterSettings } from '../../src/shared/types';
 
 const SIZES = [25, 50, 100];
@@ -46,7 +45,7 @@ function evaluate(root: HTMLElement, config: FilterSettings): void {
   const target = findNearestPostTarget(root);
   if (!target) throw new Error('Benchmark fixture was not recognized');
   const post = features(target.renderRoot, target.featureRoot);
-  applyPostRendering(post, decidePostVisibility(post, config), config);
+  applyPostRendering(post, evaluatePost(post, config), config);
 }
 
 function outcome(
