@@ -24,6 +24,7 @@ export interface ExtensionSession {
   extensionId: string;
   popupUrl: string;
   close: () => Promise<void>;
+  restart: () => Promise<BrowserContext>;
 }
 
 function uniqueEntries(values: string[]): string[] {
@@ -81,11 +82,12 @@ function buildTestExtensionDir(allowLocalhost: boolean): {
 export async function launchExtensionSession({ allowLocalhost = true } = {}): Promise<ExtensionSession> {
   const { extensionPath, userDataDir, popupPath, cleanup } = buildTestExtensionDir(allowLocalhost);
 
-  const context = await chromium.launchPersistentContext(userDataDir, {
+  const launch = () => chromium.launchPersistentContext(userDataDir, {
     headless: false,
     args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`]
   });
 
+  let context = await launch();
   let serviceWorker = context.serviceWorkers()[0];
   if (!serviceWorker) {
     serviceWorker = await context.waitForEvent('serviceworker');
@@ -97,6 +99,11 @@ export async function launchExtensionSession({ allowLocalhost = true } = {}): Pr
     context,
     extensionId,
     popupUrl: `chrome-extension://${extensionId}/${popupPath}`,
+    restart: async () => {
+      await context.close();
+      context = await launch();
+      return context;
+    },
     close: async () => {
       await context.close();
       cleanup();

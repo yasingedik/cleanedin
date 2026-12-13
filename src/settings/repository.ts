@@ -186,7 +186,8 @@ export function createSettingsRepository(areas: ExtensionStorage) {
     updateLocalSettings,
     importSettings,
     exportSettings,
-    watchSettings
+    watchSettings,
+    subscribeToStorageChanges: areas.subscribe.bind(areas)
   };
 }
 

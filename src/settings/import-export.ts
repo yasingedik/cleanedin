@@ -88,13 +88,6 @@ export function prepareSettingsImport(
     delete merged.profileTypeActions;
     if (!Object.hasOwn(input, 'profileTypesAction')) delete merged.profileTypesAction;
   }
-  for (const [list, actionKey] of [
-    ['includeKeywords', 'includeKeywordsAction'],
-    ['excludeKeywords', 'excludeKeywordsAction'],
-    ['hiddenNames', 'hiddenNamesAction']
-  ]) {
-    if (Object.hasOwn(input, list) && !Object.hasOwn(input, actionKey)) delete merged[actionKey];
-  }
   return { sync: migrateSyncSettings(merged), local: migrateLocalSettings(merged) };
 }
 

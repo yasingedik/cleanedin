@@ -607,9 +607,11 @@ export async function startPopup(settings: SettingsRepository, preferences: Page
   applyPopupModeClass();
   applyPersistedSectionState(preferences);
   renderDonationLinks();
+  let initial = true;
   const watch = settings.watchSettings(
     (snapshot) => {
-      if (!shouldSuppressStorageHydration()) hydrate(snapshot);
+      if (initial || !shouldSuppressStorageHydration()) hydrate(snapshot);
+      initial = false;
     },
     (error) => {
       console.error('[cleanedin] Failed to sync popup state from storage:', error);

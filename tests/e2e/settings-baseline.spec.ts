@@ -151,3 +151,36 @@ test('imported values persist and render safely; invalid JSON leaves settings in
     await server.close();
   }
 });
+
+test('settings and migrated panel geometry survive tab closure and browser restart', async () => {
+  const server = await startFixtureServer();
+  const session = await launchExtensionSession();
+  const key = 'cleanedin:floating-panel-layout:v1';
+  const geometry = { undocked: true, left: 35, top: 55, width: 340, height: 420 };
+  try {
+    const feed = await session.context.newPage();
+    await feed.addInitScript(({ key, geometry }) => {
+      window.localStorage.setItem(key, JSON.stringify(geometry));
+    }, { key, geometry });
+    await feed.goto(`${server.baseUrl}/feed/`);
+    const popup = await session.context.newPage();
+    await popup.goto(session.popupUrl);
+    await expect.poll(async () => (await stored(popup)).local[key]).toBe(JSON.stringify(geometry));
+    await openSection(popup, 'power');
+    await popup.locator('#enabled').uncheck();
+    await expect.poll(async () => (await stored(popup)).sync.enabled).toBe(false);
+    await popup.close();
+    await feed.close();
+    const context = await session.restart();
+    const reopened = await context.newPage();
+    await reopened.goto(session.popupUrl);
+    await expect(reopened.locator('#enabled')).not.toBeChecked();
+    expect((await stored(reopened)).local[key]).toBe(JSON.stringify(geometry));
+    const newFeed = await context.newPage();
+    await newFeed.goto(`${server.baseUrl}/feed/`);
+    await expect(newFeed.locator('#post-ad')).toBeVisible();
+  } finally {
+    await session.close();
+    await server.close();
+  }
+});
