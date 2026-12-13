@@ -30,7 +30,7 @@ from the target design; planned modules and browser support do not exist yet.
 | Extraction, rules and decisions | `src/content/extractor.ts`, `classifier.ts`, `rules/`, `decision.ts` |
 | Effects and settings controls | `src/content/render.ts`, `src/popup/` |
 | Extension APIs | `src/platform/contracts.ts`, `src/platform/webextension.ts`, `tests/unit/platform/` |
-| Preferences and migrations | `src/shared/schema.ts`, `storage.ts`, `types.ts` |
+| Preferences and migrations | `src/settings/schema.ts`, `repository.ts`, `import-export.ts`, `panel-preferences.ts` |
 | Tests and builds | `tests/`, `wxt.config.ts`, `scripts/build.mjs`, `vitest.config.ts`, `playwright.config.ts` |
 
 ## Architecture and behavior

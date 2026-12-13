@@ -1,7 +1,8 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { startContent } from '../src/content';
 import { createWebExtension, pageStorage } from '../src/platform/webextension';
-import { createSettingsStorage } from '../src/shared/storage';
+import { createSettingsRepository } from '../src/settings/repository';
+import { loadPanelPreferences } from '../src/settings/panel-preferences';
 import '../src/content/styles.css';
 
 export default defineContentScript({
@@ -11,9 +12,24 @@ export default defineContentScript({
   cssInjectionMode: 'manifest',
   main() {
     const platform = createWebExtension();
+    const reportPanelError = (error: unknown) => console.warn('[cleanedin] Panel preferences unavailable:', error);
+    // Load geometry only when mounting a panel. A slow or denied legacy read
+    // must not delay feed startup or force a write on a non-feed page.
+    const popupUrl = platform.assetUrl('popup.html');
+    let preferences: ReturnType<typeof loadPanelPreferences> | undefined;
     startContent({
-      settings: createSettingsStorage(platform.storage),
-      panel: { popupUrl: platform.assetUrl('popup.html'), preferences: pageStorage }
+      settings: createSettingsRepository(platform.storage),
+      async panel() {
+        preferences ??= loadPanelPreferences(platform.storage.local, pageStorage, reportPanelError)
+          .catch((error) => {
+            reportPanelError(error);
+            return {
+              getItem: () => null,
+              setItem: () => { throw new Error('Panel preferences unavailable'); }
+            };
+          });
+        return { popupUrl, preferences: await preferences };
+      }
     });
   }
 });

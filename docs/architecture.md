@@ -21,7 +21,7 @@ baseline. The earlier review used `4498d2d`; only `package.json` and
 the previous review's passing CI is not proof that this newer revision passes.
 
 Source anchors: [manifest](../manifest.json), [package](../package.json),
-[settings schema](../src/shared/schema.ts), and [CI](../.github/workflows/ci.yml).
+[settings schema](../src/settings/schema.ts), and [CI](../.github/workflows/ci.yml).
 Baseline source paths below may move as later issues are completed.
 
 ## Current execution model
@@ -70,7 +70,7 @@ flowchart TD
    and returns the first hide explanation. [Rendering](../src/content/render.ts)
    changes visibility and adds a badge with a temporary reveal action.
 6. [Popup controls](../src/popup/index.ts) write preferences through
-   [the settings client](../src/shared/storage.ts). Change notifications reload
+   [the settings client](../src/settings/repository.ts). Change notifications reload
    settings and reevaluate posts. Route resets dispose observers, timers,
    panel/badge state, and temporary reveals.
 
@@ -83,9 +83,14 @@ messages and the background settings writer.
 
 With no sync API, common settings use their existing keys in extension local
 storage. Private lists always stay local. A failed call is an error, never
-a reason to change stores or report a successful save. A separate page storage
-port preserves section and panel preferences at their existing origins until
-the #23 migration. In-memory browser implementations are test inputs only.
+a reason to change stores or report a successful save. The settings repository owns schema 6, migration and import/export. A revision-aware
+watch subscribes before reading and discards reads invalidated by intervening
+changes. Panel geometry migrates from LinkedIn page storage to extension local
+storage on first panel mount. A stored `{}` string marks the migration as
+complete if the page had no valid geometry. The
+legacy key is retained for rollback and never written by the new implementation.
+Section state remains in extension-origin localStorage. In-memory browser
+implementations are test inputs only.
 
 The main structural problems are DOM elements in shared facts, selectors
 inside semantic rules, and post effects mixed with panel layout. The route watcher patches
@@ -156,7 +161,7 @@ API or packaging difference.
 | Category meaning in `src/content/rules/*` | `src/features/linkedin/` |
 | DOM reads in rules, extractor, feed roots, identity and rail detection | `src/sites/linkedin/` |
 | `src/content/index.ts` and observer lifecycle | `src/application/` |
-| Defaults and migrations in `src/shared/schema.ts` | `src/settings/` |
+| Defaults and migrations in `src/settings/schema.ts` | `src/settings/` |
 | Browser mechanisms in `src/platform/webextension.ts` | `src/platform/` |
 | Post effects, badges, settings controls and panel layout | `src/ui/` |
 | Content/background/popup registration and construction | `entrypoints/` |

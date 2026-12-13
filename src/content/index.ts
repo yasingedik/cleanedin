@@ -20,14 +20,14 @@ import {
   type PanelOptions,
   removeFloatingOptionsPanel
 } from './render';
-import { DEFAULT_LOCAL_SETTINGS, DEFAULT_SYNC_SETTINGS } from '../shared/schema';
-import type { SettingsStorage } from '../shared/storage';
+import { DEFAULT_LOCAL_SETTINGS, DEFAULT_SYNC_SETTINGS } from '../settings/schema';
+import type { SettingsRepository, SettingsWatch } from '../settings/repository';
 import type { FilterSettings } from '../shared/types';
 import type { PostTarget } from './feed-root';
 
 interface ContentOptions {
-  settings: Pick<SettingsStorage, 'getSettings' | 'subscribeToStorageChanges'>;
-  panel: PanelOptions;
+  settings: Pick<SettingsRepository, 'watchSettings'>;
+  panel(): Promise<PanelOptions>;
 }
 
 const trackedRoots = new Set<HTMLElement>();
@@ -36,7 +36,7 @@ let useBodyRootFallback = false;
 
 let observer: FeedObserver | null = null;
 let stopRouteWatcher: (() => void) | null = null;
-let stopStorageWatcher: (() => void) | null = null;
+let settingsWatch: SettingsWatch | null = null;
 let stopRootAvailabilityWatcher: (() => void) | null = null;
 let noPostsFallbackTimer: number | null = null;
 let bodyFallbackSeedTimer: number | null = null;
@@ -65,7 +65,11 @@ function isExactLinkedInFeedUrl(urlLike = window.location.href): boolean {
 
 function syncFloatingOptionsPanelVisibility(options: ContentOptions): void {
   if (isExactLinkedInFeedUrl() && activeSettings.showInFeedOptionsPanel) {
-    ensureFloatingOptionsPanel(options.panel);
+    void options.panel().then((panel) => {
+      if (isExactLinkedInFeedUrl() && activeSettings.showInFeedOptionsPanel) {
+        ensureFloatingOptionsPanel(panel);
+      }
+    }).catch((error) => console.warn('[cleanedin] Could not mount options panel', error));
     return;
   }
 
@@ -376,7 +380,7 @@ function scheduleNoPostsFallbackCheck(): void {
   }, 5000);
 }
 
-function scheduleStartupSettingsSync(options: ContentOptions): void {
+function scheduleStartupSettingsSync(): void {
   clearStartupSettingsSyncTimer();
 
   startupSettingsSyncTimer = window.setTimeout(() => {
@@ -384,7 +388,7 @@ function scheduleStartupSettingsSync(options: ContentOptions): void {
       return;
     }
 
-    void refreshSettingsAndReevaluate(options);
+    void refreshSettingsAndReevaluate();
   }, 1200);
 }
 
@@ -417,13 +421,13 @@ function bindObserverWhenFeedRootReady(options: ContentOptions): void {
   });
 }
 
-async function refreshSettingsAndReevaluate(options: ContentOptions): Promise<void> {
+function applySettingsAndReevaluate(options: ContentOptions, snapshot: FilterSettings): void {
   try {
-    activeSettings = await options.settings.getSettings();
+    activeSettings = snapshot;
     if (!isSupportedFeedPath()) {
       return;
     }
-    debugLog('settings-updated', activeSettings);
+    debugLog('settings-updated');
 
     syncFloatingOptionsPanelVisibility(options);
 
@@ -439,6 +443,11 @@ async function refreshSettingsAndReevaluate(options: ContentOptions): Promise<vo
   } catch (error) {
     console.error('[cleanedin] failed to refresh settings', error);
   }
+}
+
+async function refreshSettingsAndReevaluate(): Promise<void> {
+  // Route/resume reads share the same revision-aware watch as change events.
+  await settingsWatch?.refresh().catch(() => undefined);
 }
 
 function resetRouteState(): void {
@@ -465,12 +474,12 @@ async function activateForCurrentRoute(options: ContentOptions, refreshSettings 
   }
 
   if (refreshSettings) {
-    await refreshSettingsAndReevaluate(options);
+    await refreshSettingsAndReevaluate();
   }
 
   bindObserverWhenFeedRootReady(options);
   scheduleNoPostsFallbackCheck();
-  scheduleStartupSettingsSync(options);
+  scheduleStartupSettingsSync();
 }
 
 function queueActivation(options: ContentOptions, refreshSettings = false): Promise<void> {
@@ -493,21 +502,22 @@ async function boot(options: ContentOptions): Promise<void> {
     void queueActivation(options, true);
   });
 
+  let activated = false;
+  settingsWatch = options.settings.watchSettings(
+    (snapshot) => {
+      if (activated) applySettingsAndReevaluate(options, snapshot);
+      else activeSettings = snapshot;
+    },
+    (error) => console.error('[cleanedin] failed to load or refresh settings', error)
+  );
   try {
-    activeSettings = await options.settings.getSettings();
-  } catch (error) {
-    console.error('[cleanedin] failed to load settings at boot, using defaults', error);
+    await settingsWatch.ready;
+  } catch {
+    // Retain the previous snapshot, or defaults on first boot. Never persist
+    // those defaults in response to a failed read; a later refresh can recover.
   }
-
+  activated = true;
   await queueActivation(options, false);
-
-  stopStorageWatcher = options.settings.subscribeToStorageChanges(async (changes) => {
-    if (Object.keys(changes).length === 0) {
-      return;
-    }
-
-    await refreshSettingsAndReevaluate(options);
-  });
 }
 
 export function startContent(options: ContentOptions): void {
@@ -539,7 +549,7 @@ export function startContent(options: ContentOptions): void {
   window.addEventListener('beforeunload', () => {
     observer?.stop();
     stopRouteWatcher?.();
-    stopStorageWatcher?.();
+    settingsWatch?.dispose();
     stopWaitingForFeedRoot();
     clearNoPostsFallbackTimer();
     clearBodyFallbackSeedTimer();

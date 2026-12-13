@@ -1,8 +1,8 @@
 import githubSponsorsIcon from './assets/github-sponsors.svg';
 import koFiIcon from './assets/ko-fi.svg';
 import { getConfiguredDonationOptions } from '../shared/donations';
-import { ALL_CATEGORIES } from '../shared/schema';
-import type { SettingsStorage } from '../shared/storage';
+import { ALL_CATEGORIES } from '../settings/schema';
+import type { SettingsRepository } from '../settings/repository';
 import type { PageStorage } from '../platform/contracts';
 import type {
   CategoryActions,
@@ -476,7 +476,7 @@ function readLocalSettings(): Partial<FilterSettingsLocal> {
   };
 }
 
-async function flushPersist(settings: SettingsStorage): Promise<void> {
+async function flushPersist(settings: SettingsRepository): Promise<void> {
   if (hydrating) {
     return;
   }
@@ -504,7 +504,7 @@ async function flushPersist(settings: SettingsStorage): Promise<void> {
   }
 }
 
-function requestPersistFromUI(settings: SettingsStorage): void {
+function requestPersistFromUI(settings: SettingsRepository): void {
   if (hydrating) {
     return;
   }
@@ -513,7 +513,7 @@ function requestPersistFromUI(settings: SettingsStorage): void {
   persistQueue = persistQueue.then(() => flushPersist(settings));
 }
 
-function bindUIEvents(settings: SettingsStorage, preferences: PageStorage): void {
+function bindUIEvents(settings: SettingsRepository, preferences: PageStorage): void {
   const sections = document.querySelectorAll<HTMLDetailsElement>('details.section[data-section-key]');
   for (const section of sections) {
     section.addEventListener('toggle', () => {
@@ -555,15 +555,15 @@ function bindUIEvents(settings: SettingsStorage, preferences: PageStorage): void
   maxAgeDays.addEventListener('blur', () => requestPersistFromUI(settings));
 
   exportBtn.addEventListener('click', async () => {
-    let snapshot: FilterSettings;
+    let exported: string;
     try {
-      snapshot = await settings.getSettings();
+      exported = await settings.exportSettings();
     } catch (error) {
       console.error('[cleanedin] Could not read settings for export:', error);
       setStatus('Export failed. Check extension storage and retry.');
       return;
     }
-    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+    const blob = new Blob([exported], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
 
     const anchor = document.createElement('a');
@@ -584,13 +584,10 @@ function bindUIEvents(settings: SettingsStorage, preferences: PageStorage): void
     }
 
     try {
-      const raw = JSON.parse(await file.text()) as Partial<FilterSettings>;
-
+      const text = await file.text();
+      await persistQueue;
       suppressStorageHydrationUntil = Date.now() + 1500;
-      await Promise.all([
-        settings.updateSyncSettings(raw as unknown as Partial<FilterSettingsSync>),
-        settings.updateLocalSettings(raw as unknown as Partial<FilterSettingsLocal>)
-      ]);
+      await settings.importSettings(text);
 
       hydrate(await settings.getSettings());
       setStatus('Imported');
@@ -603,33 +600,30 @@ function bindUIEvents(settings: SettingsStorage, preferences: PageStorage): void
       importFile.value = '';
     }
   });
-
-  const unsubscribe = settings.subscribeToStorageChanges((changes) => {
-    if (shouldSuppressStorageHydration()) {
-      return;
-    }
-
-    if (Object.keys(changes).length === 0) {
-      return;
-    }
-
-    void (async () => {
-      try {
-        hydrate(await settings.getSettings());
-      } catch (error) {
-        console.error('[cleanedin] Failed to sync popup state from storage:', error);
-        setStatus('Refresh failed. Reopen the popup to load saved settings.');
-      }
-    })();
-  });
-  window.addEventListener('pagehide', unsubscribe, { once: true });
 }
 
-export async function startPopup(settings: SettingsStorage, preferences: PageStorage): Promise<void> {
+export async function startPopup(settings: SettingsRepository, preferences: PageStorage): Promise<void> {
   applyPopupModeClass();
   applyPersistedSectionState(preferences);
   renderDonationLinks();
-  hydrate(await settings.getSettings());
+  let initial = true;
+  const watch = settings.watchSettings(
+    (snapshot) => {
+      if (initial || !shouldSuppressStorageHydration()) hydrate(snapshot);
+      initial = false;
+    },
+    (error) => {
+      console.error('[cleanedin] Failed to sync popup state from storage:', error);
+      setStatus('Refresh failed. Reopen the popup to load saved settings.');
+    }
+  );
+  window.addEventListener('pagehide', watch.dispose, { once: true });
+  try {
+    await watch.ready;
+  } catch (error) {
+    watch.dispose();
+    throw error;
+  }
   bindUIEvents(settings, preferences);
   setupEmbeddedPopupHeightReporting();
 }
