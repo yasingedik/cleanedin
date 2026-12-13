@@ -112,9 +112,11 @@ The harness runs the previously omitted security suite. Issue #20 adds
 `npm run build` writes the Chromium MV3 extension to `dist/` and
 `npm run test:build` checks the manifest, static injection and popup resources
 before installed tests. Other target builds stay under `.output/`.
-Module import enforcement, browser API contracts and
-Firefox/Safari/device coverage arrive in their planned issues. A green harness
-today does not mean those capabilities exist.
+The lint step restricts extension API access to entrypoints and the WXT
+adapter. `npx vitest run tests/unit/platform` exercises storage, messaging,
+lifecycle and popup failures using an explicitly injected test browser.
+These tests also run under `npm test`. They do not validate an installed
+Firefox or Safari extension.
 
 When a later issue changes build entrypoints or test commands, update the profile,
 its self-tests, agent code map and this guide in the same PR. Keep policies in the

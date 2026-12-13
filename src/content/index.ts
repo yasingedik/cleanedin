@@ -17,12 +17,18 @@ import {
   clearAllHiddenBadges,
   clearTemporaryReveals,
   ensureFloatingOptionsPanel,
+  type PanelOptions,
   removeFloatingOptionsPanel
 } from './render';
 import { DEFAULT_LOCAL_SETTINGS, DEFAULT_SYNC_SETTINGS } from '../shared/schema';
-import { getSettings, subscribeToStorageChanges } from '../shared/storage';
+import type { SettingsStorage } from '../shared/storage';
 import type { FilterSettings } from '../shared/types';
 import type { PostTarget } from './feed-root';
+
+interface ContentOptions {
+  settings: Pick<SettingsStorage, 'getSettings' | 'subscribeToStorageChanges'>;
+  panel: PanelOptions;
+}
 
 const trackedRoots = new Set<HTMLElement>();
 let observedPostsCount = 0;
@@ -57,9 +63,9 @@ function isExactLinkedInFeedUrl(urlLike = window.location.href): boolean {
   }
 }
 
-function syncFloatingOptionsPanelVisibility(): void {
+function syncFloatingOptionsPanelVisibility(options: ContentOptions): void {
   if (isExactLinkedInFeedUrl() && activeSettings.showInFeedOptionsPanel) {
-    ensureFloatingOptionsPanel();
+    ensureFloatingOptionsPanel(options.panel);
     return;
   }
 
@@ -370,7 +376,7 @@ function scheduleNoPostsFallbackCheck(): void {
   }, 5000);
 }
 
-function scheduleStartupSettingsSync(): void {
+function scheduleStartupSettingsSync(options: ContentOptions): void {
   clearStartupSettingsSyncTimer();
 
   startupSettingsSyncTimer = window.setTimeout(() => {
@@ -378,14 +384,14 @@ function scheduleStartupSettingsSync(): void {
       return;
     }
 
-    void refreshSettingsAndReevaluate();
+    void refreshSettingsAndReevaluate(options);
   }, 1200);
 }
 
-function bindObserverWhenFeedRootReady(): void {
+function bindObserverWhenFeedRootReady(options: ContentOptions): void {
   stopWaitingForFeedRoot();
 
-  syncFloatingOptionsPanelVisibility();
+  syncFloatingOptionsPanelVisibility(options);
 
   if (!isSupportedFeedPath()) {
     return;
@@ -411,15 +417,15 @@ function bindObserverWhenFeedRootReady(): void {
   });
 }
 
-async function refreshSettingsAndReevaluate(): Promise<void> {
+async function refreshSettingsAndReevaluate(options: ContentOptions): Promise<void> {
   try {
-    activeSettings = await getSettings();
+    activeSettings = await options.settings.getSettings();
     if (!isSupportedFeedPath()) {
       return;
     }
     debugLog('settings-updated', activeSettings);
 
-    syncFloatingOptionsPanelVisibility();
+    syncFloatingOptionsPanelVisibility(options);
 
     for (const hiddenRoot of document.querySelectorAll<HTMLElement>('.cleanedin-hidden[data-cleanedin-hidden="true"]')) {
       hiddenRoot.classList.remove('cleanedin-hidden');
@@ -449,7 +455,7 @@ function resetRouteState(): void {
   stopWaitingForFeedRoot();
 }
 
-async function activateForCurrentRoute(refreshSettings = false): Promise<void> {
+async function activateForCurrentRoute(options: ContentOptions, refreshSettings = false): Promise<void> {
   resetRouteState();
   useBodyRootFallback = false;
   setRootModeDiagnostics();
@@ -459,19 +465,19 @@ async function activateForCurrentRoute(refreshSettings = false): Promise<void> {
   }
 
   if (refreshSettings) {
-    await refreshSettingsAndReevaluate();
+    await refreshSettingsAndReevaluate(options);
   }
 
-  bindObserverWhenFeedRootReady();
+  bindObserverWhenFeedRootReady(options);
   scheduleNoPostsFallbackCheck();
-  scheduleStartupSettingsSync();
+  scheduleStartupSettingsSync(options);
 }
 
-function queueActivation(refreshSettings = false): Promise<void> {
+function queueActivation(options: ContentOptions, refreshSettings = false): Promise<void> {
   activationSequence = activationSequence
     .catch(() => undefined)
     .then(async () => {
-      await activateForCurrentRoute(refreshSettings);
+      await activateForCurrentRoute(options, refreshSettings);
     })
     .catch((error) => {
       console.error('[cleanedin] failed to activate for current route', error);
@@ -480,35 +486,31 @@ function queueActivation(refreshSettings = false): Promise<void> {
   return activationSequence;
 }
 
-async function boot(): Promise<void> {
+async function boot(options: ContentOptions): Promise<void> {
   setRootModeDiagnostics();
 
   stopRouteWatcher = watchRouteChanges(() => {
-    void queueActivation(true);
+    void queueActivation(options, true);
   });
 
   try {
-    activeSettings = await getSettings();
+    activeSettings = await options.settings.getSettings();
   } catch (error) {
     console.error('[cleanedin] failed to load settings at boot, using defaults', error);
   }
 
-  await queueActivation(false);
+  await queueActivation(options, false);
 
-  stopStorageWatcher = subscribeToStorageChanges(async (changes, area) => {
-    if (area !== 'sync' && area !== 'local') {
-      return;
-    }
-
+  stopStorageWatcher = options.settings.subscribeToStorageChanges(async (changes) => {
     if (Object.keys(changes).length === 0) {
       return;
     }
 
-    await refreshSettingsAndReevaluate();
+    await refreshSettingsAndReevaluate(options);
   });
 }
 
-export function startContent(): void {
+export function startContent(options: ContentOptions): void {
   try {
     document.documentElement?.setAttribute('data-cleanedin-content-boot', '1');
     window.__cleanedin_content_boot = true;
@@ -518,7 +520,9 @@ export function startContent(): void {
 
   console.log('[cleanedin] content boot', window.location.pathname);
 
-  void boot();
+  void boot(options).catch((error) => {
+    console.error('[cleanedin] Could not start feed filtering:', error);
+  });
 
   window.addEventListener('pageshow', () => {
     if (!isSupportedFeedPath()) {
@@ -529,7 +533,7 @@ export function startContent(): void {
       return;
     }
 
-    void queueActivation(true);
+    void queueActivation(options, true);
   });
 
   window.addEventListener('beforeunload', () => {

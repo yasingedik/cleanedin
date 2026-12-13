@@ -3,17 +3,11 @@ import {
   DEFAULT_SYNC_SETTINGS,
   mergeSettings,
   migrateLocalSettings,
-  migrateSyncSettings,
-  sanitizeKeywords
+  migrateSyncSettings
 } from './schema';
 import type { FilterSettings, FilterSettingsLocal, FilterSettingsSync } from './types';
+import type { ExtensionStorage } from '../platform/contracts';
 
-const memoryStorage: { sync: Record<string, unknown>; local: Record<string, unknown> } = {
-  sync: { ...DEFAULT_SYNC_SETTINGS },
-  local: { ...DEFAULT_LOCAL_SETTINGS }
-};
-
-type StorageAreaName = 'sync' | 'local';
 const SYNC_STORAGE_KEYS = [...Object.keys(DEFAULT_SYNC_SETTINGS), 'mode', 'selectedCategories', 'unknownPolicy'];
 const LOCAL_STORAGE_KEYS = [
   ...Object.keys(DEFAULT_LOCAL_SETTINGS),
@@ -36,147 +30,52 @@ const LEGACY_LOCAL_STORAGE_KEYS = [
   'profileTypesAction'
 ];
 
-type ChangeMap = Record<string, chrome.storage.StorageChange>;
+export function createSettingsStorage(areas: ExtensionStorage) {
+  // Choose once by capability. A rejected sync operation must never redirect
+  // writes to another store. The two current settings key sets are disjoint.
+  const preferences = areas.sync ?? areas.local;
+  const localLegacyKeys = areas.sync
+    ? LEGACY_LOCAL_STORAGE_KEYS
+    : LEGACY_LOCAL_STORAGE_KEYS.filter((key) => !LEGACY_SYNC_STORAGE_KEYS.includes(key));
 
-function hasChromeStorage(): boolean {
-  return typeof chrome !== 'undefined' && Boolean(chrome.storage?.local) && Boolean(chrome.storage?.sync);
-}
-
-function chromeGet(area: StorageAreaName, keys: string[]): Promise<Record<string, unknown>> {
-  return new Promise((resolve, reject) => {
-    chrome.storage[area].get(keys, (items) => {
-      const error = chrome.runtime.lastError;
-      if (error) {
-        reject(new Error(error.message));
-        return;
-      }
-
-      resolve(items as Record<string, unknown>);
-    });
-  });
-}
-
-function chromeSet(area: StorageAreaName, values: Record<string, unknown>): Promise<void> {
-  return new Promise((resolve, reject) => {
-    chrome.storage[area].set(values, () => {
-      const error = chrome.runtime.lastError;
-      if (error) {
-        reject(new Error(error.message));
-        return;
-      }
-
-      resolve();
-    });
-  });
-}
-
-function chromeRemove(area: StorageAreaName, keys: string[]): Promise<void> {
-  return new Promise((resolve, reject) => {
-    chrome.storage[area].remove(keys, () => {
-      const error = chrome.runtime.lastError;
-      if (error) {
-        reject(new Error(error.message));
-        return;
-      }
-
-      resolve();
-    });
-  });
-}
-
-async function getArea(area: StorageAreaName, keys: string[]): Promise<Record<string, unknown>> {
-  if (!hasChromeStorage()) {
-    const source = memoryStorage[area];
-    return keys.reduce<Record<string, unknown>>((acc, key) => {
-      acc[key] = source[key];
-      return acc;
-    }, {});
+  async function getSyncSettings(): Promise<FilterSettingsSync> {
+    return migrateSyncSettings(await preferences.get(SYNC_STORAGE_KEYS));
   }
 
-  return chromeGet(area, keys);
-}
-
-async function setArea(area: StorageAreaName, values: Record<string, unknown>): Promise<void> {
-  if (!hasChromeStorage()) {
-    Object.assign(memoryStorage[area], values);
-    return;
+  async function getLocalSettings(): Promise<FilterSettingsLocal> {
+    return migrateLocalSettings(await areas.local.get(LOCAL_STORAGE_KEYS));
   }
 
-  await chromeSet(area, values);
-}
-
-async function removeAreaKeys(area: StorageAreaName, keys: string[]): Promise<void> {
-  if (keys.length === 0) {
-    return;
+  async function getSettings(): Promise<FilterSettings> {
+    const [sync, local] = await Promise.all([getSyncSettings(), getLocalSettings()]);
+    return mergeSettings(sync, local);
   }
 
-  if (!hasChromeStorage()) {
-    for (const key of keys) {
-      delete memoryStorage[area][key];
-    }
-    return;
+  async function initializeStorageDefaults(): Promise<void> {
+    const [sync, local] = await Promise.all([getSyncSettings(), getLocalSettings()]);
+    await Promise.all([preferences.set({ ...sync }), areas.local.set({ ...local })]);
+    await Promise.all([preferences.remove(LEGACY_SYNC_STORAGE_KEYS), areas.local.remove(localLegacyKeys)]);
   }
 
-  await chromeRemove(area, keys);
-}
-
-export async function getSyncSettings(): Promise<FilterSettingsSync> {
-  const raw = await getArea('sync', SYNC_STORAGE_KEYS);
-  return migrateSyncSettings(raw as Partial<FilterSettingsSync>);
-}
-
-export async function getLocalSettings(): Promise<FilterSettingsLocal> {
-  const raw = await getArea('local', LOCAL_STORAGE_KEYS);
-  return migrateLocalSettings(raw as Partial<FilterSettingsLocal>);
-}
-
-export async function getSettings(): Promise<FilterSettings> {
-  const [sync, local] = await Promise.all([getSyncSettings(), getLocalSettings()]);
-  return mergeSettings(sync, local);
-}
-
-export async function initializeStorageDefaults(): Promise<void> {
-  const sync = await getSyncSettings();
-  const local = await getLocalSettings();
-
-  await Promise.all([
-    setArea('sync', { ...DEFAULT_SYNC_SETTINGS, ...sync }),
-    setArea('local', { ...DEFAULT_LOCAL_SETTINGS, ...local }),
-    removeAreaKeys('sync', LEGACY_SYNC_STORAGE_KEYS),
-    removeAreaKeys('local', LEGACY_LOCAL_STORAGE_KEYS)
-  ]);
-}
-
-export async function updateSyncSettings(partial: Partial<FilterSettingsSync>): Promise<void> {
-  const next = migrateSyncSettings({ ...(await getSyncSettings()), ...partial });
-  await Promise.all([
-    setArea('sync', next as unknown as Record<string, unknown>),
-    removeAreaKeys('sync', LEGACY_SYNC_STORAGE_KEYS)
-  ]);
-}
-
-export async function updateLocalSettings(partial: Partial<FilterSettingsLocal>): Promise<void> {
-  const current = await getLocalSettings();
-  const next = migrateLocalSettings({ ...current, ...partial });
-
-  next.includeKeywords = sanitizeKeywords(next.includeKeywords);
-  next.excludeKeywords = sanitizeKeywords(next.excludeKeywords);
-
-  await Promise.all([
-    setArea('local', next as unknown as Record<string, unknown>),
-    removeAreaKeys('local', LEGACY_LOCAL_STORAGE_KEYS)
-  ]);
-}
-
-export function subscribeToStorageChanges(callback: (changes: ChangeMap, areaName: string) => void): () => void {
-  if (!hasChromeStorage()) {
-    return () => undefined;
+  async function updateSyncSettings(partial: Partial<FilterSettingsSync>): Promise<void> {
+    const next = migrateSyncSettings({ ...(await getSyncSettings()), ...partial });
+    await preferences.set({ ...next });
+    await preferences.remove(LEGACY_SYNC_STORAGE_KEYS);
   }
 
-  const listener = (changes: ChangeMap, areaName: string) => {
-    callback(changes, areaName);
+  async function updateLocalSettings(partial: Partial<FilterSettingsLocal>): Promise<void> {
+    const next = migrateLocalSettings({ ...(await getLocalSettings()), ...partial });
+    await areas.local.set({ ...next });
+    await areas.local.remove(localLegacyKeys);
+  }
+
+  return {
+    getSettings,
+    initializeStorageDefaults,
+    updateSyncSettings,
+    updateLocalSettings,
+    subscribeToStorageChanges: areas.subscribe.bind(areas)
   };
-
-  chrome.storage.onChanged.addListener(listener);
-  return () => chrome.storage.onChanged.removeListener(listener);
 }
+
+export type SettingsStorage = ReturnType<typeof createSettingsStorage>;

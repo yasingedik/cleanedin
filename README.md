@@ -110,7 +110,8 @@ Release steps are documented in `docs/release-checklist.md`.
 - `wxt.config.ts` and `manifest.json`: MV3 build settings and shared extension metadata
 - `src/content/`: root detection, extraction, classifier, decision engine, rendering
 - `src/popup/`: popup UI + settings persistence
-- `src/shared/`: schema, migrations, storage wrappers, shared types
+- `src/platform/`: extension API contracts and WXT implementation
+- `src/shared/`: schema, migrations, settings storage and shared types
 - `tests/`: unit, fixtures, e2e, and security tests
 - `docs/`: operational documentation
 

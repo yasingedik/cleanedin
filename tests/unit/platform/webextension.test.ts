@@ -1,0 +1,114 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { createWebExtension } from '../../../src/platform/webextension';
+import { createSettingsStorage } from '../../../src/shared/storage';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  fakeBrowser.reset();
+});
+
+function localOnly() {
+  const { local, onChanged } = fakeBrowser.storage;
+  return createWebExtension({ storage: { local, onChanged } });
+}
+
+it('uses durable local preferences across clients when sync is absent', async () => {
+  const platform = localOnly();
+  expect(platform.storage.sync).toBeUndefined();
+  const client = createSettingsStorage(platform.storage);
+  await client.initializeStorageDefaults();
+  await client.updateSyncSettings({ enabled: false });
+  await client.updateLocalSettings({ includeKeywords: ['  Example  '] });
+  expect(await fakeBrowser.storage.local.get(['enabled', 'includeKeywords'])).toEqual({
+    enabled: false, includeKeywords: ['example']
+  });
+  expect(await createSettingsStorage(localOnly().storage).getSettings()).toMatchObject({
+    enabled: false, includeKeywords: ['example']
+  });
+});
+
+it('keeps private lists local while sync stores common settings', async () => {
+  const platform = createWebExtension(fakeBrowser);
+  const client = createSettingsStorage(platform.storage);
+  await client.updateLocalSettings({ hiddenNames: ['Sample Person'] });
+  await client.updateSyncSettings({ enabled: false });
+  expect(await fakeBrowser.storage.sync.get()).toMatchObject({ enabled: false });
+  expect(await fakeBrowser.storage.sync.get()).not.toHaveProperty('hiddenNames');
+  expect(await fakeBrowser.storage.local.get()).not.toHaveProperty('enabled');
+  expect((await client.getSettings()).hiddenNames).toHaveLength(1);
+  expect(platform.assetUrl('popup.html')).toBe(fakeBrowser.runtime.getURL('popup.html'));
+});
+
+it('reports unavailable storage and missing context-specific capabilities', async () => {
+  expect(() => createWebExtension({})).toThrow('storage.local');
+  const platform = createWebExtension({ storage: { local: fakeBrowser.storage.local } });
+  expect(() => platform.storage.subscribe(vi.fn())).toThrow('storage.onChanged');
+  expect(() => platform.assetUrl('popup.html')).toThrow('runtime.getURL');
+  expect(() => platform.onInstalled(vi.fn())).toThrow('runtime.onInstalled');
+  expect(() => platform.messaging.listen(vi.fn())).toThrow('runtime.onMessage');
+  await expect(platform.messaging.send({})).rejects.toThrow('runtime.sendMessage');
+});
+
+it('does not treat a rejected sync read or write as absence of sync', async () => {
+  const client = createSettingsStorage(createWebExtension(fakeBrowser).storage);
+  const denied = new Error('access denied');
+  vi.spyOn(fakeBrowser.storage.sync, 'get').mockImplementationOnce(() => Promise.reject(denied));
+  await expect(client.getSettings()).rejects.toMatchObject({ cause: denied });
+  vi.spyOn(fakeBrowser.storage.sync, 'set').mockImplementationOnce(() => Promise.reject(denied));
+  await expect(client.updateSyncSettings({ enabled: false })).rejects.toThrow('storage.sync.set');
+  expect(await fakeBrowser.storage.local.get()).not.toHaveProperty('enabled');
+});
+
+it('preserves the previous keys if local storage rejects the replacement', async () => {
+  await fakeBrowser.storage.local.set({ connectionLevels: ['first'] });
+  const client = createSettingsStorage(localOnly().storage);
+  vi.spyOn(fakeBrowser.storage.local, 'set').mockImplementationOnce(() => Promise.reject(new Error('quota')));
+  await expect(client.updateLocalSettings({ debug: true })).rejects.toThrow('storage.local.set');
+  expect(await fakeBrowser.storage.local.get()).toEqual({ connectionLevels: ['first'] });
+});
+
+it('ignores unrelated areas and disposes only the requested subscriptions', async () => {
+  const platform = createWebExtension(fakeBrowser);
+  const listener = vi.fn();
+  const other = vi.fn();
+  const stop = platform.storage.subscribe(listener);
+  const stopOther = platform.storage.subscribe(other);
+  const change = { enabled: { newValue: false } };
+  await fakeBrowser.storage.onChanged.trigger(change, 'session');
+  await fakeBrowser.storage.onChanged.trigger(change, 'sync');
+  expect(listener).toHaveBeenCalledExactlyOnceWith(change, 'sync');
+  stop();
+  stop();
+  await fakeBrowser.storage.onChanged.trigger(change, 'local');
+  expect(listener).toHaveBeenCalledTimes(1);
+  expect(other).toHaveBeenLastCalledWith(change, 'local');
+  stopOther();
+  expect(fakeBrowser.storage.onChanged.hasListeners()).toBe(false);
+});
+
+it('registers install listeners synchronously and removes them on disposal', async () => {
+  const installed = vi.fn();
+  const stop = createWebExtension(fakeBrowser).onInstalled(installed);
+  await fakeBrowser.runtime.onInstalled.trigger({ reason: 'install' });
+  stop();
+  stop();
+  await fakeBrowser.runtime.onInstalled.trigger({ reason: 'update', previousVersion: '1' });
+  expect(installed).toHaveBeenCalledTimes(1);
+});
+
+it('handles async replies, rejects missing acknowledgements and disposes the receiver', async () => {
+  const { messaging } = createWebExtension(fakeBrowser);
+  const stop = messaging.listen((message) => {
+    if (message === 'ping') return Promise.resolve('pong');
+    if (message === 'fail') return Promise.reject(new Error('failed'));
+    return undefined;
+  });
+  await expect(messaging.send('ping')).resolves.toBe('pong');
+  await expect(messaging.send('fail')).rejects.toThrow('not acknowledged');
+  await expect(messaging.send('unknown')).rejects.toThrow('not acknowledged');
+  stop();
+  stop();
+  expect(fakeBrowser.runtime.onMessage.hasListeners()).toBe(false);
+  await expect(messaging.send('ping')).rejects.toThrow('runtime.sendMessage');
+});
