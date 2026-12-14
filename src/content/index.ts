@@ -20,7 +20,7 @@ import type { FilterSettings } from '../shared/types';
 
 interface ContentOptions {
   settings: Pick<SettingsRepository, 'watchSettings'>;
-  panel(): Promise<PanelOptions>;
+  panel?(): Promise<PanelOptions>;
 }
 
 function resolvePostTargetForRoot(root: HTMLElement): PostTarget {
@@ -53,7 +53,7 @@ function startFeed(options: ContentOptions, initial: FilterSettings, current: ()
 
   function syncPanel() {
     const request = ++panelRequest;
-    if (!activeSettings.showInFeedOptionsPanel) {
+    if (!options.panel || !activeSettings.showInFeedOptionsPanel) {
       removeFloatingOptionsPanel();
       return;
     }

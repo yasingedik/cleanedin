@@ -25,6 +25,10 @@ disagreed on /feed and accepted /feedback for filtering. Use the same feed
 policy for settings activation, filtering and panel. No new permissions,
 page script, background messages or settings changes.
 
+The first hosted run exposed a layout migration when the test manifest added
+a loopback origin. Panel construction now requires the LinkedIn origin. The
+existing full-storage equality assertion remains intact.
+
 ## Implementation
 
 - Extracted URL observation, policy and generation-scoped controller.

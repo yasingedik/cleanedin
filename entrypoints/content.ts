@@ -17,19 +17,24 @@ export default defineContentScript({
     // must not delay feed startup or force a write on a non-feed page.
     const popupUrl = platform.assetUrl('popup.html');
     let preferences: ReturnType<typeof loadPanelPreferences> | undefined;
+    async function panel() {
+      preferences ??= loadPanelPreferences(platform.storage.local, pageStorage, reportPanelError).catch((error) => {
+        reportPanelError(error);
+        return {
+          getItem: () => null,
+          setItem: () => {
+            throw new Error('Panel preferences unavailable');
+          }
+        };
+      });
+      return { popupUrl, preferences: await preferences };
+    }
+
     const dispose = startContent({
       settings: createSettingsRepository(platform.storage),
-      async panel() {
-        preferences ??= loadPanelPreferences(platform.storage.local, pageStorage, reportPanelError)
-          .catch((error) => {
-            reportPanelError(error);
-            return {
-              getItem: () => null,
-              setItem: () => { throw new Error('Panel preferences unavailable'); }
-            };
-          });
-        return { popupUrl, preferences: await preferences };
-      }
+      // The legacy layout belongs to this origin. A broader injection match
+      // must never migrate another site's page storage into the extension.
+      panel: window.location.origin === 'https://www.linkedin.com' ? panel : undefined
     });
     ctx.onInvalidated(dispose);
   }

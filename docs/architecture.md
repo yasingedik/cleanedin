@@ -132,7 +132,9 @@ Text and attribute invalidation and bounded feed scheduling remain in #29.
 The [site policy](../src/sites/linkedin/routes.ts) accepts only the home feed
 (`/`, `/feed`, `/feed/`) on the manifest's existing LinkedIn origin. Filtering
 and the panel both exclude `/feedback`, individual post detail pages and other
-sections. Path or query changes start a new session. A fragment jump or
+sections. Only the LinkedIn origin can supply panel preferences: an expanded
+injection scope must never consume another origin's legacy layout or mark it as
+migrated. Path or query changes start a new session. A fragment jump or
 history state change at the same URL preserves Show once.
 
 The [route monitor](../src/application/route-monitor.ts) listens for native
