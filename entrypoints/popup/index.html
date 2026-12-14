@@ -52,11 +52,11 @@
           <section class="subcard">
             <div class="row row-center">
               <h3>Names</h3>
-              <button id="hiddenNamesAction" type="button" class="action-switch" data-action-switch="1" data-action-model="value">
+              <button id="hiddenNamesAction" aria-label="Apply names filter" type="button" class="action-switch" data-action-switch="1" data-action-model="value">
                 Off
               </button>
             </div>
-            <textarea id="hiddenNames" rows="3" placeholder="acme inc&#10;john doe"></textarea>
+            <textarea id="hiddenNames" aria-label="Names" rows="3" placeholder="acme inc&#10;john doe"></textarea>
           </section>
 
           <section class="subcard">
@@ -80,7 +80,7 @@
             <div class="row row-center">
               <h3>Include Keywords</h3>
               <button
-                id="includeKeywordsAction"
+                id="includeKeywordsAction" aria-label="Apply include keywords filter"
                 type="button"
                 class="action-switch"
                 data-action-switch="1"
@@ -89,14 +89,14 @@
                 Off
               </button>
             </div>
-            <textarea id="includeKeywords" rows="3" placeholder="cloud&#10;startup"></textarea>
+            <textarea id="includeKeywords" aria-label="Include keywords" rows="3" placeholder="cloud&#10;startup"></textarea>
           </section>
 
           <section class="subcard">
             <div class="row row-center">
               <h3>Exclude Keywords</h3>
               <button
-                id="excludeKeywordsAction"
+                id="excludeKeywordsAction" aria-label="Apply exclude keywords filter"
                 type="button"
                 class="action-switch"
                 data-action-switch="1"
@@ -105,15 +105,15 @@
                 Off
               </button>
             </div>
-            <textarea id="excludeKeywords" rows="3" placeholder="politics&#10;crypto"></textarea>
+            <textarea id="excludeKeywords" aria-label="Exclude keywords" rows="3" placeholder="politics&#10;crypto"></textarea>
           </section>
 
           <section class="subcard">
             <div class="row row-center">
               <h3>Age (days)</h3>
-              <button id="ageAction" type="button" class="action-switch" data-action-switch="1" data-action-model="value">Off</button>
+              <button id="ageAction" aria-label="Apply maximum age in days filter" type="button" class="action-switch" data-action-switch="1" data-action-model="value">Off</button>
             </div>
-            <input id="maxAgeDays" type="number" min="1" step="1" />
+            <input id="maxAgeDays" aria-label="Maximum age in days" type="number" min="1" step="1" />
           </section>
         </div>
       </details>
@@ -136,7 +136,7 @@
         <div id="donationLinks" class="donation-links"></div>
       </details>
 
-      <p id="status" class="status" aria-live="polite"></p>
+      <p id="status" role="status" class="status" aria-live="polite"></p>
     </main>
 
     <script type="module" src="./main.ts"></script>

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PostEffects } from '../../../src/ui/post-effects';
 import { ensureFloatingOptionsPanel, removeFloatingOptionsPanel } from '../../../src/content/panel';
 import { extractPostFeatures } from '../../../src/content/extractor';
@@ -21,13 +21,10 @@ const panelOptions = {
 };
 
 function createCategoryActions(action: 'show' | 'hide' = 'show'): CategoryActions {
-  return ALL_CATEGORIES.reduce(
-    (acc, category) => {
-      acc[category] = action;
-      return acc;
-    },
-    {} as CategoryActions
-  );
+  return ALL_CATEGORIES.reduce((acc, category) => {
+    acc[category] = action;
+    return acc;
+  }, {} as CategoryActions);
 }
 
 function hidden(reason: DecisionReason): PostDecision {
@@ -94,6 +91,7 @@ function mockElementRect(element: HTMLElement, width: number, height = 400): voi
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   effects.dispose();
   removeFloatingOptionsPanel();
   localStorageState.delete(FLOATING_PANEL_LAYOUT_STORAGE_KEY);
@@ -228,10 +226,7 @@ describe('render temporary reveal lifecycle', () => {
   });
 });
 
-
 describe('floating options panel', () => {
-
-
   it('mounts as the last box inside the left rail stack', () => {
     const main = document.createElement('main');
     const rightAside = document.createElement('aside');
@@ -446,7 +441,9 @@ describe('floating options panel', () => {
 
     dockButton?.click();
 
-    const persisted = JSON.parse(panelOptions.preferences.getItem(FLOATING_PANEL_LAYOUT_STORAGE_KEY) ?? '{}') as { undocked?: boolean };
+    const persisted = JSON.parse(panelOptions.preferences.getItem(FLOATING_PANEL_LAYOUT_STORAGE_KEY) ?? '{}') as {
+      undocked?: boolean;
+    };
     const thirdCard = stack?.querySelector('[data-row="3"]');
 
     expect(panel?.getAttribute('data-mount')).toBe('rail');
@@ -504,6 +501,35 @@ describe('floating options panel', () => {
     expect(panel?.style.maxWidth).toBe('224px');
   });
 
+  it('keeps compact mode separate from saved desktop position and keyboard resizing', () => {
+    const saved = JSON.stringify({ undocked: true, left: 64, top: 120, width: 420, height: 500 });
+    localStorageState.set(FLOATING_PANEL_LAYOUT_STORAGE_KEY, saved);
+    ensureFloatingOptionsPanel(panelOptions);
+    const panel = document.getElementById('cleanedin-floating-options')!;
+    const resize = panel.querySelector<HTMLButtonElement>('.cleanedin-floating-options__resize-handle')!;
+    const toggle = panel.querySelector<HTMLButtonElement>('.cleanedin-floating-options__toggle')!;
+    const arrow = () => resize.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(panel.dataset.mount).toBe('fixed');
+    vi.stubGlobal('innerWidth', 320);
+    window.dispatchEvent(new Event('resize'));
+    expect(panel.dataset.mount).toBe('compact');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    toggle.click();
+    ensureFloatingOptionsPanel(panelOptions);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    arrow();
+    expect(localStorageState.get(FLOATING_PANEL_LAYOUT_STORAGE_KEY)).toBe(saved);
+    vi.stubGlobal('innerWidth', 1024);
+    window.dispatchEvent(new Event('resize'));
+    expect(panel.style.width).toBe('420px');
+    expect(panel.style.left).toBe('64px');
+    panel.getBoundingClientRect = () => new DOMRect(64, 120, 420, 500);
+    arrow();
+    expect(panel.style.width).toBe('436px');
+    expect(document.activeElement).toBe(resize);
+    expect(JSON.parse(localStorageState.get(FLOATING_PANEL_LAYOUT_STORAGE_KEY)!)).toMatchObject({ width: 436 });
+  });
+
   it('applies embedded popup height reports to the docked iframe', () => {
     document.body.innerHTML = `
       <main>
@@ -531,16 +557,23 @@ describe('floating options panel', () => {
     expect(iframe).not.toBeNull();
     expect(frameWrap).not.toBeNull();
 
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        data: {
-          source: 'cleanedin-popup',
-          type: 'popup-height',
-          height: 612
-        },
-        source: iframe?.contentWindow ?? null
-      })
-    );
+    const message = {
+      origin: new URL(panelOptions.popupUrl).origin,
+      data: { source: 'cleanedin-popup', type: 'popup-height', height: 612 },
+      source: iframe!.contentWindow
+    };
+    for (const override of [
+      { source: window },
+      { origin: 'https://www.linkedin.com' },
+      { origin: 'null' },
+      { data: { ...message.data, type: 'settings' } },
+      { data: { ...message.data, names: [] } },
+      ...[0, -1, NaN, 1.5, 8193, '612'].map((height) => ({ data: { ...message.data, height } }))
+    ]) {
+      window.dispatchEvent(new MessageEvent('message', { ...message, ...override }));
+      expect(frameWrap?.style.height).toBe('');
+    }
+    window.dispatchEvent(new MessageEvent('message', message));
 
     expect(frameWrap?.style.height).toBe('612px');
     expect(iframe?.style.height).toBe('612px');
