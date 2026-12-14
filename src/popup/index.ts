@@ -480,8 +480,8 @@ function bindUIEvents(
     try {
       await waitForEdits();
       exported = await settings.exportSettings();
-    } catch (error) {
-      console.error('[cleanedin] Could not read settings for export:', error);
+    } catch {
+      console.error('[cleanedin] Could not read settings for export.');
       setStatus('Export failed. Check extension storage and retry.');
       return;
     }
@@ -523,8 +523,8 @@ export async function startPopup(settings: SettingsClient, preferences: PageStor
       for (const edit of pending) view = mergePatch(view, edit);
       hydrate(view);
     },
-    (error) => {
-      console.error('[cleanedin] Failed to sync popup state from storage:', error);
+    () => {
+      console.error('[cleanedin] Failed to sync popup state from storage.');
       setStatus('Refresh failed. Reopen the popup to load saved settings.');
     }
   );
@@ -547,9 +547,9 @@ export async function startPopup(settings: SettingsClient, preferences: PageStor
       try {
         await settings.save(patch);
         failed = {};
-      } catch (error) {
+      } catch {
         failed = patch;
-        console.error('[cleanedin] Failed to save settings:', error);
+        console.error('[cleanedin] Failed to save settings.');
         setStatus('Save failed. Check extension storage and retry.');
         return;
       } finally {
@@ -570,7 +570,7 @@ export async function startPopup(settings: SettingsClient, preferences: PageStor
         if (request === revision) setStatus('Imported');
         await watch.refresh().catch(() => undefined);
       } catch (error) {
-        if (debug.checked) console.error('[cleanedin] Settings import error:', error);
+        if (debug.checked) console.error('[cleanedin] Settings import error.');
         setStatus(error instanceof SyntaxError ? 'Invalid settings file' : 'Import failed. Check extension storage and retry.');
       }
     });

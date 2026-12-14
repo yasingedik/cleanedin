@@ -18,7 +18,11 @@ export function decidePostVisibility<T extends PostFacts>(
     if (settings.categoryActions[category] === 'hide') categories.push({ kind: 'category_match', category });
   }
 
-  const includeMiss = settings.includeKeywordsAction === 'hide' && settings.includeKeywords.length > 0 &&
+  // A missing keyword is not evidence when the post body may be incomplete.
+  const includeMiss =
+    post.structure === 'recognized' &&
+    settings.includeKeywordsAction === 'hide' &&
+    settings.includeKeywords.length > 0 &&
     !firstKeyword(post.textContent, settings.includeKeywords);
   const keyword = settings.excludeKeywordsAction === 'hide'
     ? firstKeyword(post.textContent, settings.excludeKeywords) : null;

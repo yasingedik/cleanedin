@@ -28,6 +28,7 @@ from the target design; planned modules and browser support do not exist yet.
 | Startup and background | `manifest.json` (metadata), `entrypoints/content.ts`, `entrypoints/background.ts`, `entrypoints/popup/` |
 | Navigation, activation and disposal | `src/application/route-monitor.ts`, `content-controller.ts`, `src/sites/linkedin/routes.ts` |
 | Tracked posts and bounded scheduling | `src/application/post-tracker.ts`, `scheduler.ts` |
+| Feed status and local report | `src/application/diagnostics.ts`, `src/ui/feed-status.ts` |
 | Feed session and extraction orchestration | `src/content/index.ts`, `observer.ts`, `extractor.ts` |
 | LinkedIn DOM, identity and panel mount | `src/sites/linkedin/` |
 | LinkedIn metadata, category definitions and classification | `src/features/linkedin/` |

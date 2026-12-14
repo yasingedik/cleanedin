@@ -12,14 +12,14 @@ export default defineContentScript({
   cssInjectionMode: 'manifest',
   main(ctx) {
     const platform = createWebExtension();
-    const reportPanelError = (error: unknown) => console.warn('[cleanedin] Panel preferences unavailable:', error);
+    const reportPanelError = () => console.warn('[cleanedin] Panel preferences unavailable.');
     // Load geometry only when mounting a panel. A slow or denied legacy read
     // must not delay feed startup or force a write on a non-feed page.
     const popupUrl = platform.assetUrl('popup.html');
     let preferences: ReturnType<typeof loadPanelPreferences> | undefined;
     async function panel() {
-      preferences ??= loadPanelPreferences(platform.storage.local, pageStorage, reportPanelError).catch((error) => {
-        reportPanelError(error);
+      preferences ??= loadPanelPreferences(platform.storage.local, pageStorage, reportPanelError).catch(() => {
+        reportPanelError();
         return {
           getItem: () => null,
           setItem: () => {

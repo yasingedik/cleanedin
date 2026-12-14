@@ -149,6 +149,31 @@ a minute tick also schedules a pass. For the same post and timestamp signal,
 editing a caption preserves the publication time inferred from a relative
 label. Feed replacement cancels old batches and releases owned effects.
 
+### Feed diagnostics
+
+The [in-feed panel](../src/ui/feed-status.ts) shows the status for this route.
+**Download report** saves a local JSON snapshot on a user click. Debug mode
+is not required. The [collector](../src/application/diagnostics.ts) keeps
+only scalar counters, emits status changes rather than per-card UI updates,
+and resets when the session ends. There is no upload, storage key, page
+message or additional feed scan. No text, names, settings, post IDs, URLs,
+selectors, timestamps or raw errors are in the report. The separate settings
+backup still includes private lists.
+
+| Field | Meaning in report version 1 |
+| --- | --- |
+| `status` | `checking` during the first five seconds without cards; `no-posts` after that if none are tracked (empty or unsupported); `limited` if any current layout is uncertain; otherwise `reading`. Hidden count does not determine status. |
+| `discovered` | Card roots delivered by observation, including repeated visits. |
+| `extracted` | Successful reads, including unchanged revisions. Excludes click-time identity checks. |
+| `evaluations` | Visibility decisions, including settings, age and resume passes over cached facts. |
+| `unknownStructures` | Reads with uncertain layout. An unlabelled recognized post does not count. A selector miss with no candidate gives zero reads and a separate no-posts state. |
+| `fallbacks` | Entries into body fallback plus reads of cards accepted only by the action cluster fallback. |
+| `queueRuns`, `maxQueueMs` | Completed observer or cached reevaluation runs and longest elapsed time rounded to ms, from first schedule to drain. Includes debounce, yields and tab throttling. Cancelled runs do not count. |
+| `tracked`, `uncertain`, `hidden` | Current attached cards, those with uncertain structure, and those hidden by CleanedIn after reveals. Removal and feed replacement release these counts. |
+
+The [workload and measurements](ai/tasks/30-feed-diagnostics.md) distinguish
+component timings from the elapsed queue duration in a live report.
+
 ### Navigation and disposal
 
 The [site policy](../src/sites/linkedin/routes.ts) accepts only the home feed
@@ -259,14 +284,33 @@ and revision allow reuse of the prior interpretation.
 
 [Classification](../src/features/linkedin/observations.ts) exposes signal
 codes per label without copying raw text into evidence. An unknown container,
-missing metadata and a recognized post with no labels are distinct. Policy
-for uncertainty belongs to #30. Only facts, settings and a caller
-supplied clock enter evaluation. Empty labels mean unclassified. Unknown
+missing metadata and a recognized post with no labels are distinct. Only
+facts, settings and a caller supplied clock enter evaluation. Empty labels mean unclassified. Unknown
 relationships and publication time are null. A timestamp marker can exist even
 when its text is unreadable. Relative ages use the same clock sample for
 extraction and first evaluation, so equality never hides a post.
 
-Each matching filter contributes a typed reason with its own context.
+The [adapter](../src/sites/linkedin/observations.ts) recognizes article,
+update and supported list layouts, post URNs, update links and serving markers.
+A generic update ID or an action cluster alone can locate a candidate but
+cannot establish a known layout. No candidate means no hide.
+
+For an unknown layout, [interpretation](../src/features/linkedin/interpret.ts)
+keeps raw classifier evidence separate from facts eligible to hide. Multiple
+weak guesses or high confidence alone cannot hide the card. Only these
+independent signals can trigger an enabled rule:
+
+- Explicit ad markers, a video element, a poll form, a carousel role or an
+  explicit activity attribute. A progress bar or document link alone is insufficient.
+- A positive literal exclude hit or whole-name hit in scoped lead/text, using
+  the existing 520-character limit for names. Missing include terms, inferred
+  actor names, connection and profile guesses do not qualify.
+- A readable dedicated timestamp exceeding the limit. Relative words in
+  unstructured prose cannot supply the age.
+
+Recognized cards retain the existing category and filter behavior. The
+[regression fixtures](../tests/fixtures/diagnostics.test.ts) cover the new
+exceptions. Each matching filter contributes a typed reason with its own context.
 Categories keep classifier order, followed by include miss, exclude hit,
 hidden name, connection, profile and age. Show never cancels a hide.
 ### Post effects and Show once

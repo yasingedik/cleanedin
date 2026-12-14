@@ -19,6 +19,7 @@ function sample(): PostObservations {
     activityTypes: [],
     images: [],
     markers: {
+      explicitAd: false,
       sponsored: false,
       promoted: false,
       suggested: false,

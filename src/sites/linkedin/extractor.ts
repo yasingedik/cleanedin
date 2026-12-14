@@ -2,9 +2,14 @@ import { observePost } from './observations';
 import { identifyPost, fnv1aHash } from './post-id';
 import { postScope } from './scope';
 
-export function extractPostObservations(root: HTMLElement, contentRoot: HTMLElement = root, nowMs = Date.now()) {
+export function extractPostObservations(
+  root: HTMLElement,
+  contentRoot: HTMLElement = root,
+  nowMs = Date.now(),
+  fallback = false
+) {
   const scope = postScope(contentRoot);
-  const observations = observePost(scope);
+  const observations = observePost(scope, fallback);
   return {
     handle: { root, contentRoot },
     observedAtMs: nowMs,

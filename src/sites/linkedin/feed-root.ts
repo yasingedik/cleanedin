@@ -95,14 +95,6 @@ export type PostTarget = {
   source: PostTargetSource;
 };
 
-function maybeQueryAll<T extends Element>(container: ParentNode, selector: string): T[] {
-  try {
-    return [...container.querySelectorAll<T>(selector)];
-  } catch {
-    return [];
-  }
-}
-
 function isExtensionUiNode(root: HTMLElement): boolean {
   return (
     root.classList.contains('cleanedin-badge') ||
@@ -503,14 +495,6 @@ export function isPostRootNode(node: Element): node is HTMLElement {
 
 export function findNearestPostRoot(node: Element): HTMLElement | null {
   return findNearestPostTarget(node)?.renderRoot ?? null;
-}
-
-export function getPostRootSelectorCounts(doc: ParentNode = document): Record<string, number> {
-  const counts: Record<string, number> = {};
-  for (const selector of [...POST_ROOT_SELECTORS, POST_LINK_SELECTOR, FEED_TRACKING_SELECTOR]) {
-    counts[selector] = maybeQueryAll(doc, selector).length;
-  }
-  return counts;
 }
 
 function hasActionCluster(root: HTMLElement): boolean {

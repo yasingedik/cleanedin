@@ -33,6 +33,7 @@ export interface FilterSettingsLocal {
 export interface FilterSettings extends FilterSettingsSync, FilterSettingsLocal {}
 
 export interface PostFacts {
+  structure: 'recognized' | 'unknown';
   textContent: string;
   leadText: string;
   actorNames: readonly string[];

@@ -1,3 +1,4 @@
+import { createFeedStatus, type FeedStatusSource } from '../ui/feed-status';
 import { resolveLinkedInLeftRailMountTarget, resolveRailInsertionAnchor, railWidthReferences } from '../sites/linkedin/panel-mount';
 import type { PageStorage } from '../platform/contracts';
 import { PANEL_LAYOUT_KEY } from '../settings/panel-preferences';
@@ -14,7 +15,7 @@ const POPUP_MESSAGE_SOURCE = 'cleanedin-popup';
 const POPUP_HEIGHT_MESSAGE_TYPE = 'popup-height';
 
 let lastKnownRailMountTarget: HTMLElement | null = null;
-let mounted: { panel: HTMLElement; listeners: AbortController } | undefined;
+let mounted: { panel: HTMLElement; listeners: AbortController; status?: ReturnType<typeof createFeedStatus> } | undefined;
 
 export interface PanelOptions {
   popupUrl: string;
@@ -539,10 +540,18 @@ function getFloatingPanelRoot(popupUrl: string): HTMLElement {
   return panel;
 }
 
-export function ensureFloatingOptionsPanel({ popupUrl, preferences }: PanelOptions): void {
+export function updateFeedStatus(status: FeedStatusSource['status']) {
+  mounted?.status?.update(status);
+}
+
+export function ensureFloatingOptionsPanel({ popupUrl, preferences }: PanelOptions, source?: FeedStatusSource): void {
   if (!mounted?.panel.isConnected) {
     removeFloatingOptionsPanel();
-    mounted = { panel: getFloatingPanelRoot(popupUrl), listeners: new AbortController() };
+    const panel = getFloatingPanelRoot(popupUrl);
+    const listeners = new AbortController();
+    const status = source && createFeedStatus(source, listeners.signal);
+    if (status) panel.insertBefore(status.row, getFloatingPanelFrameWrap(panel));
+    mounted = { panel, listeners, status };
   }
   const { panel, listeners } = mounted;
   setupFloatingPanelInteractions(panel, preferences, listeners.signal);

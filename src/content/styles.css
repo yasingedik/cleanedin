@@ -117,6 +117,31 @@
   user-select: none;
 }
 
+.cleanedin-feed-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  background: #f4f8fc;
+  color: #264566;
+  font: 12px/1.4 "Segoe UI", Tahoma, sans-serif;
+}
+
+.cleanedin-feed-status[data-status='no-posts'],
+.cleanedin-feed-status[data-status='limited'] {
+  background: #fff5de;
+  color: #724300;
+}
+
+.cleanedin-feed-status button {
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  flex: none;
+  cursor: pointer;
+}
+
 .cleanedin-floating-options__header {
   display: flex;
   align-items: center;
