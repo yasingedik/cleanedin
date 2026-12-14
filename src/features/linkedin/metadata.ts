@@ -295,7 +295,8 @@ function extractProfileType(
 }
 
 export function publicationSignal(source: PostObservations): string | null {
-  return source.timestampText ?? extractLeadTimestampToken(source.headerText.slice(0, 360));
+  if (source.timestampText || !source.markers.recognizedContainer) return source.timestampText;
+  return extractLeadTimestampToken(source.headerText.slice(0, 360));
 }
 
 export function interpretMetadata(source: PostObservations, nowMs: number) {

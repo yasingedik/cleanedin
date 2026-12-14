@@ -18,6 +18,7 @@ type Card = {
   revision: string;
   weakReveal: boolean;
   addedHidden: boolean;
+  hidden: boolean;
   attributes: Map<string, OwnedAttribute>;
   badge?: ReturnType<typeof createHiddenBadge>;
 };
@@ -48,13 +49,6 @@ function clearBadge(card: Card) {
   card.badge = undefined;
 }
 
-function show(root: HTMLElement, card: Card) {
-  clearBadge(card);
-  if (card.addedHidden && root.classList.contains(HIDDEN)) root.classList.remove(HIDDEN);
-  card.addedHidden = false;
-  setAttribute(root, card, MARKER, null);
-}
-
 function samePost(card: Card, post: RenderIdentity) {
   return (
     card.id === post.identity.postId &&
@@ -65,6 +59,12 @@ function samePost(card: Card, post: RenderIdentity) {
 
 /** One instance per active route. No DOM lookup by ID or adjacency for ownership. */
 export class PostEffects {
+  private hiddenCount = 0;
+
+  get hidden() {
+    return this.hiddenCount;
+  }
+
   private readonly cards = new Map<HTMLElement, Card>();
   private readonly copies = new Map<string, Set<HTMLElement>>();
   private readonly revealed = new Set<string>();
@@ -82,18 +82,27 @@ export class PostEffects {
     return this.cards.keys();
   }
 
+  private show(root: HTMLElement, card: Card) {
+    if (card.hidden) this.hiddenCount--;
+    card.hidden = false;
+    clearBadge(card);
+    if (card.addedHidden && root.classList.contains(HIDDEN)) root.classList.remove(HIDDEN);
+    card.addedHidden = false;
+    setAttribute(root, card, MARKER, null);
+  }
+
   private reveal(root: HTMLElement, card: Card) {
     if (!this.isCurrent(root, card)) return;
     if (!card.strong) {
       card.weakReveal = true;
-      show(root, card);
+      this.show(root, card);
       return;
     }
 
     this.revealed.add(card.id);
     for (const copy of this.copies.get(card.id) ?? []) {
       const other = this.cards.get(copy);
-      if (other?.strong && (copy === root || this.isCurrent(copy, other))) show(copy, other);
+      if (other?.strong && (copy === root || this.isCurrent(copy, other))) this.show(copy, other);
     }
   }
 
@@ -125,6 +134,7 @@ export class PostEffects {
         contentRoot,
         weakReveal: false,
         addedHidden: false,
+        hidden: false,
         attributes: new Map()
       };
       // A page clone copies our DOM markers, not our route map. Only adopt
@@ -153,10 +163,12 @@ export class PostEffects {
 
     const revealed = card.strong ? this.revealed.has(id) : card.weakReveal;
     if (!decision.hide || revealed || (options.showBadgeOnHidden && !root.parentElement)) {
-      show(root, card);
+      this.show(root, card);
       return;
     }
 
+    if (!card.hidden) this.hiddenCount++;
+    card.hidden = true;
     if (!root.classList.contains(HIDDEN)) {
       root.classList.add(HIDDEN);
       card.addedHidden = true;
@@ -174,7 +186,7 @@ export class PostEffects {
   release(root: HTMLElement) {
     const card = this.cards.get(root);
     if (!card) return;
-    show(root, card);
+    this.show(root, card);
     for (const key of card.attributes.keys()) setAttribute(root, card, key, null);
     this.cards.delete(root);
     const copies = this.copies.get(card.id);

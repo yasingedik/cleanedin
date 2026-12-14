@@ -43,8 +43,8 @@ export function registerSettingsWriter(
   }
 
   const stopInstall = platform.onInstalled(() => {
-    void enqueue(repository.initializeStorageDefaults).catch((error) => {
-      console.error('[cleanedin] Could not initialize extension settings:', error);
+    void enqueue(repository.initializeStorageDefaults).catch(() => {
+      console.error('[cleanedin] Could not initialize extension settings.');
     });
   });
 

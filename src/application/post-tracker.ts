@@ -3,7 +3,8 @@ import { BatchScheduler } from './scheduler';
 interface TrackerPorts<T extends object> {
   read(root: HTMLElement, previous: T | undefined, now: number): T | null;
   render(post: T, now: number): void;
-  release(root: HTMLElement): void;
+  release(root: HTMLElement, post: T): void;
+  onDrained?(ms: number): void;
   current(): boolean;
 }
 
@@ -23,7 +24,9 @@ export class PostTracker<T extends object> {
         else this.ports.render(post, now);
       }
     },
-    () => this.roots
+    () => this.roots,
+    0,
+    (ms) => this.ports.onDrained?.(ms)
   );
 
   constructor(private readonly ports: TrackerPorts<T>) {}
@@ -52,9 +55,11 @@ export class PostTracker<T extends object> {
   }
 
   private release(root: HTMLElement) {
-    if (!this.roots.delete(root)) return;
+    const post = this.cache.get(root);
+    if (!post) return;
+    this.roots.delete(root);
     this.cache.delete(root);
-    this.ports.release(root);
+    this.ports.release(root, post);
   }
 
   remove(subtree: HTMLElement) {

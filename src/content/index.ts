@@ -1,3 +1,4 @@
+import { FeedDiagnostics } from '../application/diagnostics';
 import { decidePostVisibility } from '../features/linkedin/decision';
 import { extractPostObservations } from '../sites/linkedin/extractor';
 import { PostTracker } from '../application/post-tracker';
@@ -8,12 +9,11 @@ import {
   findNearestPostTarget,
   findActionClusterSeedRoots,
   resolveObservedTarget,
-  getPostRootSelectorCounts,
   resolveFeedRoot
 } from '../sites/linkedin/feed-root';
 import { FeedObserver } from './observer';
 import { PostEffects } from '../ui/post-effects';
-import { ensureFloatingOptionsPanel, type PanelOptions, removeFloatingOptionsPanel } from './panel';
+import { ensureFloatingOptionsPanel, type PanelOptions, removeFloatingOptionsPanel, updateFeedStatus } from './panel';
 import { startContentController, type FeedSession } from '../application/content-controller';
 import { isFeedRoute } from '../sites/linkedin/routes';
 import type { SettingsRepository } from '../settings/repository';
@@ -40,18 +40,24 @@ function resolvePostTargetForRoot(root: HTMLElement): PostTarget {
 function createPostEffects() {
   return new PostEffects((root) => {
     const target = resolvePostTargetForRoot(root);
-    return extractPostObservations(target.renderRoot, target.featureRoot);
+    return extractPostObservations(target.renderRoot, target.featureRoot, Date.now(), target.source === 'fallback');
   });
 }
 
 function startFeed(options: ContentOptions, initial: FilterSettings, current: () => boolean): FeedSession {
   let activeSettings = initial;
-  let observedPostsCount = 0;
+  const health = new FeedDiagnostics(updateFeedStatus);
   let useBodyRootFallback = false;
   let failedRoot: HTMLElement | null = null;
   let panelRequest = 0;
   let seedTimer: number | undefined;
   const effects = createPostEffects();
+  const statusSource = {
+    get status() {
+      return health.status;
+    },
+    exportReport: () => JSON.stringify(health.report(effects.hidden), null, 2)
+  };
 
   function syncPanel() {
     const request = ++panelRequest;
@@ -62,16 +68,17 @@ function startFeed(options: ContentOptions, initial: FilterSettings, current: ()
     void options
       .panel()
       .then((panel) => {
-        if (current() && request === panelRequest) ensureFloatingOptionsPanel(panel);
+        if (current() && request === panelRequest) ensureFloatingOptionsPanel(panel, statusSource);
       })
-      .catch((error) => {
-        if (current() && request === panelRequest) console.warn('[cleanedin] Could not mount options panel', error);
+      .catch(() => {
+        if (current() && request === panelRequest) console.warn('[cleanedin] Could not mount options panel.');
       });
   }
 
   function render(post: ExtractedPost, nowMs: number) {
     const { facts, identity, classification } = post;
 
+    health.evaluate();
     const decision = decidePostVisibility(facts, activeSettings, nowMs);
     const diagnostics = activeSettings.debug
       ? {
@@ -82,7 +89,7 @@ function startFeed(options: ContentOptions, initial: FilterSettings, current: ()
           'data-cleanedin-connection-level': facts.connectionLevel ?? '',
           'data-cleanedin-profile-type': facts.profileType ?? '',
           'data-cleanedin-post-id-source': identity.source,
-          'data-cleanedin-feature-root': post.featureView,
+          'data-cleanedin-structure': facts.structure,
           ...(facts.publishedAtMs === null
             ? {}
             : {
@@ -97,16 +104,25 @@ function startFeed(options: ContentOptions, initial: FilterSettings, current: ()
     current,
     read(root, previous, now) {
       const target = resolveObservedTarget(root);
-      return target ? extractPostFeatures(root, target.featureRoot, now, previous) : null;
+      if (!target) return null;
+      const fallback = target.source === 'fallback';
+      if (fallback) health.fallback();
+      const post = extractPostFeatures(root, target.featureRoot, now, previous, fallback);
+      health.extract(post.facts.structure, previous?.facts.structure);
+      return post;
     },
     render,
-    release: (root) => effects.release(root)
+    onDrained: health.queueDrained,
+    release(root, post) {
+      health.release(post.facts.structure);
+      effects.release(root);
+    }
   });
 
   function processObservedRoots(roots: HTMLElement[]) {
     if (!current()) return;
+    const observedPostsCount = health.discover(roots.length);
     tracker.observe(roots);
-    observedPostsCount += roots.length;
     window.__cleanedin_observed_posts = observedPostsCount;
     document.documentElement.setAttribute('data-cleanedin-observed-posts', String(observedPostsCount));
   }
@@ -133,6 +149,7 @@ function startFeed(options: ContentOptions, initial: FilterSettings, current: ()
   const observer = new FeedObserver({
     getRoot: () => (current() ? resolveObserverRoot() : null),
     onPosts: processObservedRoots,
+    onDrained: health.queueDrained,
     tracked: () => tracker.tracked(),
     onRemoval: (subtree) => tracker.remove(subtree),
     onRootChange: () => tracker.reset()
@@ -147,15 +164,16 @@ function startFeed(options: ContentOptions, initial: FilterSettings, current: ()
     if (current() && activeSettings.showInFeedOptionsPanel) syncPanel();
   }, 1200);
   const fallbackTimer = window.setTimeout(() => {
-    if (!current() || observedPostsCount > 0) return;
+    if (!current()) return;
+    health.finishStartup();
+    if (health.status !== 'no-posts') return;
     failedRoot = resolveFeedRoot(document);
-    const selectorCounts = getPostRootSelectorCounts(failedRoot ?? document);
-    console.warn('[cleanedin] no post roots observed after startup', selectorCounts);
+    health.fallback();
     useBodyRootFallback = true;
     setRootModeDiagnostics();
     observer.restart();
     seedTimer = window.setTimeout(() => {
-      if (current() && observedPostsCount === 0) observer.enqueue(findActionClusterSeedRoots());
+      if (current() && health.status === 'no-posts') observer.enqueue(findActionClusterSeedRoots());
     }, 1500);
   }, 5000);
 

@@ -7,9 +7,10 @@ export function extractPostFeatures(
   root: HTMLElement,
   contentRoot: HTMLElement = root,
   nowMs = Date.now(),
-  previous?: ExtractedPost
+  previous?: ExtractedPost,
+  fallback = false
 ): ExtractedPost {
-  const { observations, ...metadata } = extractPostObservations(root, contentRoot, nowMs);
+  const { observations, ...metadata } = extractPostObservations(root, contentRoot, nowMs, fallback);
   const samePost =
     previous &&
     previous.handle.root === root &&

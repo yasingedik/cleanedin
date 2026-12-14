@@ -34,12 +34,14 @@ function normalizeText(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
 }
 
-const AD = [
+const EXPLICIT_AD = [
   '[data-sponsored-update="true"]',
   '[data-test-ad-component]',
   '[data-ad-preview="true"]',
+  '[data-view-tracking-scope*="SPONSORED_UPDATE_SERVED"]'
+].join(', ');
+const AD = [
   '[data-test-id*="sponsored"]',
-  '[data-view-tracking-scope*="SPONSORED_UPDATE_SERVED"]',
   '[data-view-tracking-scope*="SPONSORED"]',
   '[data-view-name*="sponsored"]',
   '[aria-label*="Sponsored"]',
@@ -70,7 +72,7 @@ const MODULE = [
   '[data-testid="carousel"]'
 ].join(', ');
 
-export function observePost(scope: PostScope): PostObservations {
+export function observePost(scope: PostScope, fallback = false): PostObservations {
   const { root, text, all, has } = scope;
   const outsideBody = (node: Element) => !node.closest(BODY);
   const metadata = <T extends HTMLElement = HTMLElement>(selector: string) => all<T>(selector).filter(outsideBody);
@@ -120,6 +122,17 @@ export function observePost(scope: PostScope): PostObservations {
     (node) => node.getAttribute('data-activity-type') ?? []
   );
 
+  const recognizedContainer =
+    !fallback &&
+    (root.matches(
+      'article, [role="article"], [data-view-name="feed-full-update"], .feed-shared-update-v2, .occludable-update'
+    ) ||
+      root.matches('[data-id^="urn:li:activity:"], [data-activity-urn^="urn:li:activity:"]') ||
+      has(
+        '[data-urn^="urn:li:activity:"], [data-urn^="urn:li:share:"], [data-urn^="urn:li:ugcPost:"], [data-view-tracking-scope*="UPDATE_SERVED"], a[href*="/feed/update/"]'
+      ) ||
+      (root.matches('[role="listitem"], li') && Boolean(profile || body || headers.length)));
+  const explicitAd = marker(EXPLICIT_AD);
   return {
     textContent: normalizeText(text()),
     headerText: (headers.some((node) => !node.matches('h2')) ? activityHeaders.join(' ') : read(root)).slice(0, 420),
@@ -134,21 +147,19 @@ export function observePost(scope: PostScope): PostObservations {
     activityTypes,
     images,
     markers: {
-      sponsored: marker(AD),
+      explicitAd,
+      sponsored: explicitAd || marker(AD),
       promoted: marker(PROMOTED),
       suggested: marker('[data-test-id*="suggested"], [data-view-name*="suggest"]'),
       recommendationModule: marker(MODULE),
       reshare: marker('[data-urn*="reshare"], [data-test-id*="reshare"], a[href*="reshare"]'),
-      video: has(VIDEO),
-      poll: has(POLL),
-      carousel: has(CAROUSEL),
+      // A progress bar, document link or loose test ID is not independent
+      // evidence of media in an unfamiliar component.
+      video: has(recognizedContainer ? VIDEO : 'video'),
+      poll: has(recognizedContainer ? POLL : 'form[action*="poll"]'),
+      carousel: has(recognizedContainer ? CAROUSEL : '[aria-roledescription="carousel"]'),
       commentary: Boolean(body),
-      recognizedContainer:
-        root.matches(
-          'article, [role="article"], [data-view-name="feed-full-update"], .feed-shared-update-v2, .occludable-update'
-        ) ||
-        has('[data-urn^="urn:li:"], [data-view-tracking-scope*="UPDATE_SERVED"], a[href*="/feed/update/"]') ||
-        (root.matches('[role="listitem"], li') && Boolean(profile || body || headers.length))
+      recognizedContainer
     }
   };
 }

@@ -8,11 +8,13 @@ export class BatchScheduler<T> {
   private scan?: Iterator<T>;
   private timer?: number;
   private rescan = false;
+  private started?: number;
 
   constructor(
     private readonly consume: (batch: T[]) => void,
     private readonly all: () => Iterable<T>,
-    private readonly delay = 0
+    private readonly delay = 0,
+    private readonly onDrained?: (ms: number) => void
   ) {}
 
   get awaitingScan() {
@@ -43,12 +45,14 @@ export class BatchScheduler<T> {
     window.clearTimeout(this.timer);
     this.timer = undefined;
     this.pending.clear();
+    this.started = undefined;
     this.scan = undefined;
     this.rescan = false;
   }
 
   private schedule(delay: number) {
     if (this.timer !== undefined) return;
+    if (this.onDrained) this.started ??= performance.now();
     this.timer = window.setTimeout(() => this.flush(), delay);
   }
 
@@ -74,5 +78,10 @@ export class BatchScheduler<T> {
     }
     if (batch.size) this.consume([...batch]);
     if (this.scan || this.rescan || this.pending.size) this.schedule(0);
+    else if (this.started !== undefined) {
+      const elapsed = performance.now() - this.started;
+      this.started = undefined;
+      this.onDrained?.(elapsed);
+    }
   }
 }

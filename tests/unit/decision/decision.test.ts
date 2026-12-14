@@ -51,6 +51,7 @@ const NOW = 1_800_000_000_000;
 
 function makePost(overrides: Partial<PostFacts> = {}): PostFacts {
   return {
+    structure: 'recognized',
     hasTimestamp: false,
     publishedAtMs: null,
     leadText: 'default content',

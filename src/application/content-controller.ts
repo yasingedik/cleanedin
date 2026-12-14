@@ -55,8 +55,8 @@ export function startContentController(deps: ContentDependencies): () => void {
     };
 
     // Subscribe before reading. Never queue a new route behind a stale read.
-    watch = deps.settings.watchSettings(apply, (error) => {
-      if (current()) console.error('[cleanedin] Could not read settings', error);
+    watch = deps.settings.watchSettings(apply, () => {
+      if (current()) console.error('[cleanedin] Could not read settings.');
     });
     void watch.ready.catch(() => {
       // Failed reads do not write defaults. Start with the last usable snapshot.

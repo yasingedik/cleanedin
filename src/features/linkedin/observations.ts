@@ -16,6 +16,7 @@ export interface PostObservations {
   activityTypes: string[];
   images: { width: number; height: number }[];
   markers: {
+    explicitAd: boolean;
     sponsored: boolean;
     promoted: boolean;
     suggested: boolean;
@@ -43,7 +44,7 @@ export interface Classification {
   labels: Set<PostCategory>;
   evidence: Partial<Record<PostCategory, EvidenceSource[]>>;
   confidence: 'high' | 'medium' | 'low';
-  structure: 'recognized' | 'unknown';
+  structure: PostFacts['structure'];
   missing: ('actor' | 'connection' | 'profile' | 'timestamp' | 'text')[];
 }
 

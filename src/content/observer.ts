@@ -14,6 +14,7 @@ type ObserverOptions = {
   onRemoval?: (subtree: HTMLElement) => void;
   onRootChange?: (root: HTMLElement | null) => void;
   debounceMs?: number;
+  onDrained?: (ms: number) => void;
 };
 
 function isUi(node: Node): boolean {
@@ -38,7 +39,8 @@ export class FeedObserver {
     this.queue = new BatchScheduler(
       (batch) => this.flush(batch),
       () => this.reconcile(),
-      options.debounceMs ?? 80
+      options.debounceMs ?? 80,
+      options.onDrained
     );
   }
 

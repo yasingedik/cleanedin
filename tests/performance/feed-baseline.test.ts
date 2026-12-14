@@ -12,6 +12,7 @@ import {
 import { FeedObserver } from '../../src/content/observer';
 import { PostEffects } from '../../src/ui/post-effects';
 import { features, settings } from '../fixtures/baseline/helpers';
+import { FeedDiagnostics } from '../../src/application/diagnostics';
 import { PostTracker } from '../../src/application/post-tracker';
 import { BATCH_SIZE, QUEUE_LIMIT } from '../../src/application/scheduler';
 import { extractPostFeatures } from '../../src/content/extractor';
@@ -73,19 +74,27 @@ async function workload(): Promise<Sample[]> {
   const seen = new Set<HTMLElement>();
   let reads = 0;
   let evaluations = 0;
+  const health = new FeedDiagnostics();
   const tracker = new PostTracker<ExtractedPost>({
     current: () => true,
     read(root, previous, now) {
       const target = resolveObservedTarget(root);
       if (!target) throw new Error('Benchmark fixture was not recognized');
       reads++;
-      return extractPostFeatures(root, target.featureRoot, now, previous);
+      const post = extractPostFeatures(root, target.featureRoot, now, previous);
+      health.extract(post.facts.structure, previous?.facts.structure);
+      return post;
     },
     render(post, now) {
       evaluations++;
+      health.evaluate();
       effects.render(post, decidePostVisibility(post.facts, config, now), config);
     },
-    release: root => effects.release(root)
+    onDrained: health.queueDrained,
+    release(root, post) {
+      health.release(post.facts.structure);
+      effects.release(root);
+    }
   });
   let count = 0;
   for (const size of SIZES) {
@@ -96,6 +105,7 @@ async function workload(): Promise<Sample[]> {
       (target) => !seen.has(target.renderRoot)
     );
     for (const target of added) seen.add(target.renderRoot);
+    health.discover(added.length);
     tracker.observe(added.map(target => target.renderRoot));
     const sample = outcome('growing-feed', size, started, evaluations, reads);
     expect(evaluations).toBe(added.length);
@@ -126,9 +136,11 @@ async function workload(): Promise<Sample[]> {
   let maxBatch = 0;
   const observer = new FeedObserver({
     getRoot: () => feed,
+    onDrained: health.queueDrained,
     onPosts: (roots) => {
       callbacks += 1;
       maxBatch = Math.max(maxBatch, roots.length);
+      health.discover(roots.length);
       tracker.observe(roots);
     }
   });
@@ -156,10 +168,16 @@ async function workload(): Promise<Sample[]> {
     expect(reads).toBe(TOUCHED_POSTS);
     expect(sample.hidden).toBe(50);
     expect(sample.badges).toBe(50);
+    const report = health.report(effects.hidden);
+    expect(report).toMatchObject({
+      status: 'reading', discovered: 210, extracted: 210, evaluations: 610,
+      queueRuns: 6, hidden: 50, tracked: 100, uncertain: 0
+    });
     samples.push({ ...sample, callbacks, maxBatch });
   } finally {
     observer.stop();
     tracker.reset();
+    expect(health.report(effects.hidden)).toMatchObject({tracked: 0, hidden: 0});
   }
   document.body.innerHTML = '';
   effects.dispose();
@@ -241,6 +259,7 @@ it('records repeatable component workloads with counters and environment', async
         debounceMs: 80,
         batchSize: BATCH_SIZE,
         queueLimit: QUEUE_LIMIT,
+        diagnostics: true,
         advancedTimersMs: 240,
         scope:
           'jsdom component pipeline; virtual debounce timers; real wall time; excludes layout, extension APIs and content-controller startup'

@@ -9,8 +9,8 @@ async function main(): Promise<void> {
   await startPopup(client, pageStorage);
 }
 
-void main().catch((error) => {
-  console.error('[cleanedin] Could not load extension settings:', error);
+void main().catch(() => {
+  console.error('[cleanedin] Could not load extension settings.');
   const status = document.getElementById('status');
   if (status) status.textContent = 'Settings unavailable. Check extension access and reopen the popup.';
   for (const control of document.querySelectorAll<HTMLInputElement | HTMLButtonElement | HTMLTextAreaElement>(

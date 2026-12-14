@@ -23,6 +23,18 @@ CleanedIn is a Manifest V3 extension that filters LinkedIn feed noise with compa
   - category + actor context for reaction/repost-style posts
 - Popup sections are collapsible, compact, and remember open/closed state.
 
+## Troubleshooting the feed
+
+Open the CleanedIn Options panel on LinkedIn. **Feed detected** means CleanedIn
+recognizes the posts, even if none match your filters. If the panel reports
+limited filtering or no posts, use **Download report** to save
+`cleanedin-diagnostics.json` for a bug report. If you hid the panel, enable
+it in the toolbar popup first.
+
+The [diagnostic report](docs/architecture.md#feed-diagnostics) contains only
+status, counts and timing for this feed session. Nothing is sent automatically.
+The separate settings export includes your private lists and is for backups.
+
 ## Scope
 
 - Browsers: Chrome + Edge (MV3)
@@ -109,9 +121,9 @@ Release steps are documented in `docs/release-checklist.md`.
 
 - `entrypoints/`: WXT content script, service worker and popup document
 - `wxt.config.ts` and `manifest.json`: MV3 build settings and shared extension metadata
-- `src/application/`: tab navigation, route activation and disposal
+- `src/application/`: tab navigation, route lifecycle, scheduling, tracking and diagnostics
 - `src/content/`: feed session, extraction orchestration and panel layout
-- `src/ui/`: post visibility, hidden badges and temporary reveals
+- `src/ui/`: post visibility, hidden badges, temporary reveals and feed status
 - `src/sites/linkedin/`: feed discovery, scoped DOM observations, post identity and panel placement
 - `src/core/`: generic text, time and decision helpers
 - `src/features/linkedin/`: metadata, category rules, evidence, filter predicates and typed reasons

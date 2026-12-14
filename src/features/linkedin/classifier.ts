@@ -158,7 +158,7 @@ export function classifyPost(source: PostObservations, facts: PostFacts): Classi
     labels,
     evidence,
     missing,
-    structure: markers.recognizedContainer ? 'recognized' : 'unknown',
+    structure: facts.structure,
     confidence: labels.size === 0 ? 'low' : high ? 'high' : 'medium'
   };
 }
