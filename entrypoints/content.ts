@@ -10,14 +10,14 @@ export default defineContentScript({
   runAt: 'document_idle',
   registration: 'manifest',
   cssInjectionMode: 'manifest',
-  main() {
+  main(ctx) {
     const platform = createWebExtension();
     const reportPanelError = (error: unknown) => console.warn('[cleanedin] Panel preferences unavailable:', error);
     // Load geometry only when mounting a panel. A slow or denied legacy read
     // must not delay feed startup or force a write on a non-feed page.
     const popupUrl = platform.assetUrl('popup.html');
     let preferences: ReturnType<typeof loadPanelPreferences> | undefined;
-    startContent({
+    const dispose = startContent({
       settings: createSettingsRepository(platform.storage),
       async panel() {
         preferences ??= loadPanelPreferences(platform.storage.local, pageStorage, reportPanelError)
@@ -31,5 +31,6 @@ export default defineContentScript({
         return { popupUrl, preferences: await preferences };
       }
     });
+    ctx.onInvalidated(dispose);
   }
 });

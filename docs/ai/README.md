@@ -122,7 +122,10 @@ adapter. `npx vitest run tests/unit/platform` exercises storage, messaging,
 lifecycle and popup failures using an explicitly injected test browser.
 `npx vitest run tests/unit/settings` covers migration, import/export,
 startup watches, panel persistence and concurrent settings commands. The
-installed Chromium suite exercises two UIs and a stopped worker. Both unit suites also run under `npm test`. They do not validate an installed
+installed Chromium suite exercises two UIs, a stopped worker and page-world
+history navigation. `npx vitest run tests/unit/application tests/fixtures/content-lifecycle.test.ts`
+covers delayed reads, visibility, disposal and restoration. See the
+[navigation contract](../architecture.md#navigation-and-disposal). These tests do not validate an installed
 Firefox or Safari extension.
 
 When a later issue changes build entrypoints or test commands, update the profile,

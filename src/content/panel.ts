@@ -14,6 +14,7 @@ const POPUP_MESSAGE_SOURCE = 'cleanedin-popup';
 const POPUP_HEIGHT_MESSAGE_TYPE = 'popup-height';
 
 let lastKnownRailMountTarget: HTMLElement | null = null;
+let mounted: { panel: HTMLElement; listeners: AbortController } | undefined;
 
 export interface PanelOptions {
   popupUrl: string;
@@ -284,9 +285,9 @@ function mountPanelAsRail(panel: HTMLElement, railMountTarget: HTMLElement): voi
   lastKnownRailMountTarget = railMountTarget;
   const anchor = resolveRailInsertionAnchor(railMountTarget);
   if (anchor?.parentElement) {
-    anchor.parentElement.insertBefore(panel, anchor.nextSibling);
+    if (anchor.nextElementSibling !== panel) anchor.parentElement.insertBefore(panel, anchor.nextSibling);
   } else {
-    railMountTarget.append(panel);
+    if (railMountTarget.lastElementChild !== panel) railMountTarget.append(panel);
   }
 
   panel.dataset.mount = 'rail';
@@ -315,7 +316,7 @@ function dockPanel(panel: HTMLElement, preferences: PageStorage): boolean {
   return true;
 }
 
-function setupFloatingPanelInteractions(panel: HTMLElement, preferences: PageStorage): void {
+function setupFloatingPanelInteractions(panel: HTMLElement, preferences: PageStorage, signal: AbortSignal): void {
   if (panel.getAttribute('data-cleanedin-panel-ready') === '1') {
     syncEmbeddedPopupHeight(panel);
     syncDockButtonVisibility(panel);
@@ -351,7 +352,7 @@ function setupFloatingPanelInteractions(panel: HTMLElement, preferences: PageSto
     syncEmbeddedPopupHeight(panel);
   };
 
-  window.addEventListener('message', syncFrameHeightFromMessage);
+  window.addEventListener('message', syncFrameHeightFromMessage, { signal });
 
   const setPointerCaptureIfSupported = (target: HTMLElement, pointerId: number): void => {
     if (typeof target.setPointerCapture === 'function') {
@@ -424,9 +425,9 @@ function setupFloatingPanelInteractions(panel: HTMLElement, preferences: PageSto
       writeFloatingPanelLayout(preferences, currentLayout);
     };
 
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', finish);
-    window.addEventListener('pointercancel', finish);
+    window.addEventListener('pointermove', move, { signal });
+    window.addEventListener('pointerup', finish, { signal });
+    window.addEventListener('pointercancel', finish, { signal });
   };
 
   const startResize = (event: PointerEvent): void => {
@@ -476,21 +477,21 @@ function setupFloatingPanelInteractions(panel: HTMLElement, preferences: PageSto
       writeFloatingPanelLayout(preferences, currentLayout);
     };
 
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', finish);
-    window.addEventListener('pointercancel', finish);
+    window.addEventListener('pointermove', move, { signal });
+    window.addEventListener('pointerup', finish, { signal });
+    window.addEventListener('pointercancel', finish, { signal });
   };
 
-  header.addEventListener('pointerdown', startDrag);
-  resizeHandle.addEventListener('pointerdown', startResize);
+  header.addEventListener('pointerdown', startDrag, { signal });
+  resizeHandle.addEventListener('pointerdown', startResize, { signal });
   dockButton.addEventListener('pointerdown', (event) => {
     event.stopPropagation();
-  });
+  }, { signal });
   dockButton.addEventListener('click', (event) => {
     event.preventDefault();
     event.stopPropagation();
     dockPanel(panel, preferences);
-  });
+  }, { signal });
 
   syncDockButtonVisibility(panel);
 }
@@ -539,9 +540,12 @@ function getFloatingPanelRoot(popupUrl: string): HTMLElement {
 }
 
 export function ensureFloatingOptionsPanel({ popupUrl, preferences }: PanelOptions): void {
-  const existing = document.getElementById(FLOATING_PANEL_ID);
-  const panel = existing instanceof HTMLElement ? existing : getFloatingPanelRoot(popupUrl);
-  setupFloatingPanelInteractions(panel, preferences);
+  if (!mounted?.panel.isConnected) {
+    removeFloatingOptionsPanel();
+    mounted = { panel: getFloatingPanelRoot(popupUrl), listeners: new AbortController() };
+  }
+  const { panel, listeners } = mounted;
+  setupFloatingPanelInteractions(panel, preferences, listeners.signal);
   const railMountTarget = resolveLinkedInLeftRailMountTarget();
   if (railMountTarget) {
     lastKnownRailMountTarget = railMountTarget;
@@ -562,5 +566,8 @@ export function ensureFloatingOptionsPanel({ popupUrl, preferences }: PanelOptio
 }
 
 export function removeFloatingOptionsPanel(): void {
-  document.getElementById(FLOATING_PANEL_ID)?.remove();
+  mounted?.listeners.abort();
+  mounted?.panel.remove();
+  mounted = undefined;
+  lastKnownRailMountTarget = null;
 }

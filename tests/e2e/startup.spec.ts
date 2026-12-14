@@ -37,8 +37,8 @@ test('production manifest boots off-feed and filters only on the feed, including
     await expect(ad).toBeVisible();
     await expect(jobs.locator('[data-cleanedin-post-id]')).toHaveCount(0);
 
-    // Exercise a native same-document history traversal (popstate). Detecting
-    // page-world pushState alone is a separate lifecycle change in #28.
+    // The returning tab must read the settings saved while it was off-feed.
+    // navigation.spec.ts also exercises standalone page-world push and replace.
     await jobs.evaluate(() => {
       history.replaceState(null, '', '/feed/');
       history.pushState(null, '', '/jobs/');
