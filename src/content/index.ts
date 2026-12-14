@@ -1,12 +1,13 @@
 import { decidePostVisibility } from '../features/linkedin/decision';
 import { extractPostObservations } from '../sites/linkedin/extractor';
+import { PostTracker } from '../application/post-tracker';
+import type { ExtractedPost } from '../sites/linkedin/post';
 import { extractPostFeatures } from './extractor';
 import {
   type PostTarget,
   findNearestPostTarget,
   findActionClusterSeedRoots,
-  selectTopTargets,
-  collectVisiblePostRoots,
+  resolveObservedTarget,
   getPostRootSelectorCounts,
   resolveFeedRoot
 } from '../sites/linkedin/feed-root';
@@ -47,6 +48,7 @@ function startFeed(options: ContentOptions, initial: FilterSettings, current: ()
   let activeSettings = initial;
   let observedPostsCount = 0;
   let useBodyRootFallback = false;
+  let failedRoot: HTMLElement | null = null;
   let panelRequest = 0;
   let seedTimer: number | undefined;
   const effects = createPostEffects();
@@ -67,15 +69,7 @@ function startFeed(options: ContentOptions, initial: FilterSettings, current: ()
       });
   }
 
-  function evaluatePostTarget(target: PostTarget): void {
-    const root = target.renderRoot;
-    if (!root.isConnected) {
-      effects.release(root);
-      return;
-    }
-
-    const nowMs = Date.now();
-    const post = extractPostFeatures(target.renderRoot, target.featureRoot, nowMs);
+  function render(post: ExtractedPost, nowMs: number) {
     const { facts, identity, classification } = post;
 
     const decision = decidePostVisibility(facts, activeSettings, nowMs);
@@ -99,38 +93,34 @@ function startFeed(options: ContentOptions, initial: FilterSettings, current: ()
     effects.render(post, decision, activeSettings, diagnostics);
   }
 
-  function updateObservedPostsDiagnostics(newRootsCount: number): void {
-    observedPostsCount += newRootsCount;
-    window.__cleanedin_observed_posts = observedPostsCount;
-    document.documentElement?.setAttribute('data-cleanedin-observed-posts', String(observedPostsCount));
-  }
+  const tracker = new PostTracker<ExtractedPost>({
+    current,
+    read(root, previous, now) {
+      const target = resolveObservedTarget(root);
+      return target ? extractPostFeatures(root, target.featureRoot, now, previous) : null;
+    },
+    render,
+    release: (root) => effects.release(root)
+  });
 
-  function processObservedRoots(roots: HTMLElement[]): void {
+  function processObservedRoots(roots: HTMLElement[]) {
     if (!current()) return;
-    const targets = roots.map((root) => resolvePostTargetForRoot(root));
-    const topTargets = selectTopTargets(targets);
-    updateObservedPostsDiagnostics(topTargets.length);
-    for (const target of topTargets) {
-      evaluatePostTarget(target);
-    }
-  }
-
-  function reevaluateAllTrackedPosts(): void {
-    const roots = new Set([...effects.roots(), ...collectVisiblePostRoots(resolveObserverRoot())]);
-    const targets = selectTopTargets([...roots].filter((root) => root.isConnected).map(resolvePostTargetForRoot));
-    const retained = new Set(targets.map((target) => target.renderRoot));
-    for (const root of effects.roots()) {
-      if (!retained.has(root)) effects.release(root);
-    }
-    for (const target of targets) evaluatePostTarget(target);
+    tracker.observe(roots);
+    observedPostsCount += roots.length;
+    window.__cleanedin_observed_posts = observedPostsCount;
+    document.documentElement.setAttribute('data-cleanedin-observed-posts', String(observedPostsCount));
   }
 
   function resolveObserverRoot(): HTMLElement | null {
+    const feed = resolveFeedRoot(document);
     if (useBodyRootFallback) {
-      return document.body;
+      if (!failedRoot?.isConnected) failedRoot = null;
+      if (!feed || feed === failedRoot) return document.body;
+      useBodyRootFallback = false;
+      failedRoot = null;
+      setRootModeDiagnostics();
     }
-
-    return resolveFeedRoot(document);
+    return feed;
   }
 
   function setRootModeDiagnostics(): void {
@@ -143,7 +133,9 @@ function startFeed(options: ContentOptions, initial: FilterSettings, current: ()
   const observer = new FeedObserver({
     getRoot: () => (current() ? resolveObserverRoot() : null),
     onPosts: processObservedRoots,
-    onRemoval: (subtree) => effects.releaseSubtree(subtree)
+    tracked: () => tracker.tracked(),
+    onRemoval: (subtree) => tracker.remove(subtree),
+    onRootChange: () => tracker.reset()
   });
   syncPanel();
   setRootModeDiagnostics();
@@ -156,27 +148,43 @@ function startFeed(options: ContentOptions, initial: FilterSettings, current: ()
   }, 1200);
   const fallbackTimer = window.setTimeout(() => {
     if (!current() || observedPostsCount > 0) return;
-    const selectorCounts = getPostRootSelectorCounts(resolveFeedRoot(document) ?? document);
+    failedRoot = resolveFeedRoot(document);
+    const selectorCounts = getPostRootSelectorCounts(failedRoot ?? document);
     console.warn('[cleanedin] no post roots observed after startup', selectorCounts);
     useBodyRootFallback = true;
     setRootModeDiagnostics();
     observer.restart();
     seedTimer = window.setTimeout(() => {
-      if (current() && observedPostsCount === 0) processObservedRoots(findActionClusterSeedRoots());
+      if (current() && observedPostsCount === 0) observer.enqueue(findActionClusterSeedRoots());
     }, 1500);
   }, 5000);
+
+  // Reuse absolute publication times. A visibility resume also refreshes
+  // the current snapshot through the controller's settings watch.
+  const ageTimer = window.setInterval(() => {
+    if (
+      !document.hidden &&
+      current() &&
+      activeSettings.enabled &&
+      activeSettings.ageFilter.action === 'hide' &&
+      activeSettings.ageFilter.maxAgeDays !== null
+    )
+      tracker.reevaluate();
+  }, 60_000);
 
   return {
     update(snapshot) {
       activeSettings = snapshot;
       syncPanel();
-      reevaluateAllTrackedPosts();
+      tracker.reevaluate();
     },
     dispose() {
       window.clearTimeout(layoutTimer);
       window.clearTimeout(fallbackTimer);
       window.clearTimeout(seedTimer);
+      window.clearInterval(ageTimer);
       observer.stop();
+      tracker.reset();
       effects.dispose();
       removeFloatingOptionsPanel();
     }

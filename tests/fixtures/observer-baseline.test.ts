@@ -11,7 +11,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it('records missing attribute/text invalidation until an element is inserted (#29)', async () => {
+it('updates an existing card for independent text, attribute and child changes (#29)', async () => {
   vi.useFakeTimers();
   document.body.innerHTML =
     '<main><article data-urn="urn:li:activity:7001"><p>Plain fixture</p></article></main>';
@@ -36,17 +36,27 @@ it('records missing attribute/text invalidation until an element is inserted (#2
     const initial = evaluations;
     expect(initial).toBeGreaterThan(0);
     const root = element('article');
-    root.setAttribute('data-sponsored-update', 'true');
     element('p').firstChild!.textContent = 'Blocked fixture';
     await vi.advanceTimersByTimeAsync(160);
-    // This is a known limitation, not the desired #29 behavior.
-    expect(evaluations).toBe(initial);
-    expect(root.classList.contains('cleanedin-hidden')).toBe(false);
-    expect(evaluatePost(features(root), config).hide).toBe(true);
-    root.append(document.createElement('span'));
-    await vi.advanceTimersByTimeAsync(160);
-    expect(evaluations).toBeGreaterThan(initial);
+    expect(evaluations).toBe(initial + 1);
     expect(root.classList.contains('cleanedin-hidden')).toBe(true);
+    element('p').textContent = 'Plain again';
+    await vi.advanceTimersByTimeAsync(160);
+    expect(root.classList.contains('cleanedin-hidden')).toBe(false);
+    root.setAttribute('data-sponsored-update', 'true');
+    await vi.advanceTimersByTimeAsync(160);
+    expect(root.classList.contains('cleanedin-hidden')).toBe(true);
+    root.removeAttribute('data-sponsored-update');
+    await vi.advanceTimersByTimeAsync(160);
+    expect(root.classList.contains('cleanedin-hidden')).toBe(false);
+    config.categoryActions.video = 'hide';
+    root.append(document.createElement('video'));
+    await vi.advanceTimersByTimeAsync(160);
+    expect(root.classList.contains('cleanedin-hidden')).toBe(true);
+    element('video').remove();
+    await vi.advanceTimersByTimeAsync(160);
+    expect(root.classList.contains('cleanedin-hidden')).toBe(false);
+    expect(evaluations).toBe(initial + 6);
   } finally {
     observer.stop();
   }

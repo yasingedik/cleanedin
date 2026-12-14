@@ -62,8 +62,8 @@ flowchart TD
    [feed session](../src/content/index.ts) for both filtering and the panel.
 3. [Feed discovery](../src/sites/linkedin/feed-root.ts) separates a post's outer
    `renderRoot` from its inner `featureRoot`. Structural fallbacks help when
-   selectors fail. [The observer](../src/content/observer.ts) batches added
-   elements at a default 80 milliseconds and watches feed-root replacement.
+   selectors fail. [The observer](../src/content/observer.ts) maps text,
+   child and selected attribute changes to owning cards and detects feed replacement.
 4. The [extraction adapter](../src/content/extractor.ts) passes plain
    [observations](../src/sites/linkedin/observations.ts) and a clock sample to
    [interpretation](../src/features/linkedin/interpret.ts). [Metadata](../src/features/linkedin/metadata.ts)
@@ -125,7 +125,29 @@ implementations are test inputs only.
 
 The [site adapter](../src/sites/linkedin/panel-mount.ts) finds the rail,
 insertion point and width references for the [panel](../src/content/panel.ts).
-Text and attribute invalidation and bounded feed scheduling remain in #29.
+
+### Feed changes and scheduling
+
+The feed observer watches character data, child lists and the site adapter's
+`POST_ATTRIBUTES`. UI changes, renderer classes, styles and diagnostic attributes
+do not trigger a new decision. The document observer watches only child lists
+for removal and feed discovery. Routine edits read the affected card. A late
+feed can replace the startup body fallback. The adapter rejects known feed
+containers and wrappers spanning independent cards.
+
+The [scheduler](../src/application/scheduler.ts) coalesces dirty roots for
+80 ms, processes at most 12 cards per turn and yields to the event loop.
+After 128 pending roots it switches to a reconciliation pass. Discovery
+queries the current feed once and resolves candidates as batches advance.
+The pass also revisits tracked cards that lost their discovery markers.
+Queue limits bound pending cards, not the size of the DOM or selector results.
+
+The [tracker](../src/application/post-tracker.ts) keeps an iterable set of live
+roots and weakly keyed extraction records. Settings changes and resume reuse
+facts with a fresh clock. While the age rule is active and the page is visible,
+a minute tick also schedules a pass. For the same post and timestamp signal,
+editing a caption preserves the publication time inferred from a relative
+label. Feed replacement cancels old batches and releases owned effects.
 
 ### Navigation and disposal
 
@@ -232,7 +254,8 @@ metadata. [Identity](../src/sites/linkedin/post-id.ts) reports its source:
 a canonical post URN is strong, an opaque update URL or generated fallback
 is weak. A recognized comment key may encode the owning post URN.
 The content revision fingerprints observations, independent of the clock;
-mutation invalidation and caching belong to #29.
+a changed card is read again, but unchanged identity, handles, feature view
+and revision allow reuse of the prior interpretation.
 
 [Classification](../src/features/linkedin/observations.ts) exposes signal
 codes per label without copying raw text into evidence. An unknown container,
@@ -260,8 +283,8 @@ identity requires the same render root, feature node, ID and observation
 revision. Losing any one invalidates that override. Neither changes the
 underlying decision or writes settings.
 
-The observer skips added extension controls and reports disconnected
-subtrees, including a removed feed. Cleanup releases listeners, badges and
+The observer skips extension controls and reports subtrees detached or moved
+out of the feed, including a removed feed. Cleanup releases listeners, badges and
 owned attributes. Page classes and inline styles are left alone. Only the
 strong ID override outlives a removed post. Route disposal clears it too.
 
@@ -290,7 +313,7 @@ strong ID override outlives a removed post. Route disposal clears it too.
 | User preferences and schema version | Settings service backed by durable extension storage |
 | Optional browser sync | Explicit platform capability and settings policy; no promise of cross-browser account sync |
 | Pending user patches | Background writer with durable acknowledgments, validation, and retry semantics |
-| Tracked DOM handles | Route effects map used by the controller; release detached roots and clear on disposal |
+| Tracked DOM handles | Route tracker and effects map; prune on removal, clear on replacement or disposal |
 | Temporary reveals | Route-scoped effects; conservative handling of fallback identities |
 | Panel geometry and section preferences | Local extension preferences, migrated from existing locations where required |
 | Diagnostics | Local, bounded counters; no routine feed text, names, keyword lists or tokens |
