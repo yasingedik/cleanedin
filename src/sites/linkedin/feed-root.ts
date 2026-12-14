@@ -92,14 +92,6 @@ export type PostTarget = {
   source: PostTargetSource;
 };
 
-function normalizeUrlPath(urlLike: string): string {
-  try {
-    return new URL(urlLike).pathname;
-  } catch {
-    return '/';
-  }
-}
-
 function maybeQueryAll<T extends Element>(container: ParentNode, selector: string): T[] {
   try {
     return [...container.querySelectorAll<T>(selector)];
@@ -442,10 +434,6 @@ function registerTarget(targets: Map<HTMLElement, PostTarget>, target: PostTarge
   }
 }
 
-export function isSupportedFeedPath(pathname = normalizeUrlPath(window.location.href)): boolean {
-  return pathname === '/' || pathname.startsWith('/feed');
-}
-
 export function resolveFeedRoot(doc: Document = document): HTMLElement | null {
   for (const selector of FEED_ROOT_SELECTORS) {
     const found = doc.querySelector<HTMLElement>(selector);
@@ -563,91 +551,6 @@ export function getPostRootSelectorCounts(doc: ParentNode = document): Record<st
   return counts;
 }
 
-export function watchFeedRootAvailability(listener: (root: HTMLElement) => void): () => void {
-  let previousRoot: HTMLElement | null = null;
-
-  const emitIfChanged = () => {
-    const nextRoot = resolveFeedRoot(document);
-
-    if (nextRoot && nextRoot !== previousRoot) {
-      previousRoot = nextRoot;
-      listener(nextRoot);
-      return;
-    }
-
-    if (!nextRoot) {
-      previousRoot = null;
-    }
-  };
-
-  emitIfChanged();
-
-  const target = document.documentElement ?? document.body;
-  if (!target) {
-    return () => undefined;
-  }
-
-  const observer = new MutationObserver(() => emitIfChanged());
-  observer.observe(target, { childList: true, subtree: true });
-
-  return () => observer.disconnect();
-}
-
-type RouteChangeListener = (url: string) => void;
-
-let historyPatched = false;
-
-function emitRouteChange(): void {
-  window.dispatchEvent(new Event('cleanedin:routechange'));
-}
-
-/**
- * Monitors route changes by patching history.pushState and history.replaceState.
- *
- * LinkedIn's feed uses client-side routing without full page reloads.
- * This monitors navigation state changes to reset the feed observer when the user
- * navigates to a different page/view.
- *
- * Emits custom 'cleanedin:routechange' event on path changes.
- * Does not expose any sensitive data or interfere with other extensions.
- */
-function patchHistoryOnce(): void {
-  if (historyPatched) {
-    return;
-  }
-
-  historyPatched = true;
-
-  const originalPushState = history.pushState.bind(history);
-  const originalReplaceState = history.replaceState.bind(history);
-
-  history.pushState = ((...args: Parameters<History['pushState']>) => {
-    const result = originalPushState(...args);
-    emitRouteChange();
-    return result;
-  }) as History['pushState'];
-
-  history.replaceState = ((...args: Parameters<History['replaceState']>) => {
-    const result = originalReplaceState(...args);
-    emitRouteChange();
-    return result;
-  }) as History['replaceState'];
-}
-
-export function watchRouteChanges(listener: RouteChangeListener): () => void {
-  patchHistoryOnce();
-
-  const handler = () => listener(window.location.href);
-
-  window.addEventListener('popstate', handler);
-  window.addEventListener('cleanedin:routechange', handler as EventListener);
-
-  return () => {
-    window.removeEventListener('popstate', handler);
-    window.removeEventListener('cleanedin:routechange', handler as EventListener);
-  };
-}
-
 export function findActionClusterSeedRoots(): HTMLElement[] {
   const scope = document.querySelector('main') ?? document.body ?? document.documentElement;
   if (!scope) {
@@ -701,15 +604,6 @@ export function findActionClusterSeedRoots(): HTMLElement[] {
   }
 
   return [...roots];
-}
-
-export function isExactLinkedInFeedUrl(urlLike = window.location.href): boolean {
-  try {
-    const parsed = new URL(urlLike);
-    return parsed.hostname === 'www.linkedin.com' && parsed.pathname === '/feed/';
-  } catch {
-    return window.location.hostname === 'www.linkedin.com' && window.location.pathname === '/feed/';
-  }
 }
 
 export function selectTopTargets(targets: PostTarget[]): PostTarget[] {

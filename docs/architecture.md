@@ -57,14 +57,14 @@ flowchart TD
    at `document_idle` on `https://www.linkedin.com/*`, with a namespaced
    stylesheet registered in the same manifest entry. Initial non-feed pages
    need the controller for later same-document navigation.
-2. [The controller](../src/content/index.ts) reads sync/local preferences,
-   watches routes, and activates feed discovery. Current filtering accepts
-   `/` and paths starting with `/feed`; the panel requires exact `/feed/`.
+2. [The controller](../src/application/content-controller.ts) watches routes.
+   On a supported route it subscribes before reading settings, then starts one
+   [feed session](../src/content/index.ts) for both filtering and the panel.
 3. [Feed discovery](../src/sites/linkedin/feed-root.ts) separates a post's outer
    `renderRoot` from its inner `featureRoot`. Structural fallbacks help when
    selectors fail. [The observer](../src/content/observer.ts) batches added
    elements at a default 80 milliseconds and watches feed-root replacement.
-4. The [content controller](../src/content/extractor.ts) passes plain
+4. The [extraction adapter](../src/content/extractor.ts) passes plain
    [observations](../src/sites/linkedin/observations.ts) and a clock sample to
    [interpretation](../src/features/linkedin/interpret.ts). [Metadata](../src/features/linkedin/metadata.ts)
    interprets relationship, profile, actor and age signals. The [classifier](../src/features/linkedin/classifier.ts)
@@ -125,10 +125,32 @@ implementations are test inputs only.
 
 The [site adapter](../src/sites/linkedin/panel-mount.ts) finds the rail,
 insertion point and width references for the [panel](../src/content/panel.ts).
-The route watcher patches
-history from an isolated content-script world, so page-world navigation needs a
-real reproduction and replacement in #28. Added-element observation also needs
-explicit invalidation for text/attribute changes in #29.
+Text and attribute invalidation and bounded feed scheduling remain in #29.
+
+### Navigation and disposal
+
+The [site policy](../src/sites/linkedin/routes.ts) accepts only the home feed
+(`/`, `/feed`, `/feed/`) on the manifest's existing LinkedIn origin. Filtering
+and the panel both exclude `/feedback`, individual post detail pages and other
+sections. Only the LinkedIn origin can supply panel preferences: an expanded
+injection scope must never consume another origin's legacy layout or mark it as
+migrated. Path or query changes start a new session. A fragment jump or
+history state change at the same URL preserves Show once.
+
+The [route monitor](../src/application/route-monitor.ts) listens for native
+entry changes where available, popstate, pageshow and resume. One 500 ms
+URL check covers missing page-world push/replace notifications. It reads no
+feed data and stops while hidden or suspended. In a host without entry
+events a route that starts and ends between checks may go unobserved.
+Visibility return checks the current URL immediately and refreshes settings
+if the route is unchanged. No history patch, page-world injection, worker
+wake-up or additional permission is required.
+
+Leaving invalidates a generation before disposing the subscription, queued
+observer work, effects, timers, panel and pointer/message listeners. Delayed
+settings and panel reads check both generation and live URL. Pagehide tears
+down the feed. For a cached document, the monitor stays suspended until
+pageshow starts one fresh session. Runtime invalidation stops the monitor too.
 
 ## Target runtime
 
@@ -193,7 +215,7 @@ API or packaging difference.
 | Typed facts, filter predicates and explanation order | `src/features/linkedin/` |
 | Category definitions, metadata and interpretation of observations | `src/features/linkedin/` |
 | DOM selectors, scoped observations, feed roots, identity and rail detection | `src/sites/linkedin/` |
-| `src/content/index.ts` and observer lifecycle | `src/application/` |
+| Route controller, feed session and observer lifecycle | `src/application/` |
 | Defaults and migrations in `src/settings/schema.ts` | `src/settings/` |
 | Browser mechanisms in `src/platform/webextension.ts` | `src/platform/` |
 | Post effects, badges, settings controls and panel layout | `src/ui/` |

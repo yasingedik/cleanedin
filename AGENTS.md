@@ -26,7 +26,8 @@ from the target design; planned modules and browser support do not exist yet.
 | Current area | Entry points |
 | --- | --- |
 | Startup and background | `manifest.json` (metadata), `entrypoints/content.ts`, `entrypoints/background.ts`, `entrypoints/popup/` |
-| Feed lifecycle and extraction orchestration | `src/content/index.ts`, `observer.ts`, `extractor.ts` |
+| Navigation, activation and disposal | `src/application/route-monitor.ts`, `content-controller.ts`, `src/sites/linkedin/routes.ts` |
+| Feed session and extraction orchestration | `src/content/index.ts`, `observer.ts`, `extractor.ts` |
 | LinkedIn DOM, identity and panel mount | `src/sites/linkedin/` |
 | LinkedIn metadata, category definitions and classification | `src/features/linkedin/` |
 | Filtering and explanation priority | `src/core/filtering.ts`, `src/features/linkedin/`, `tests/unit/decision/` |
