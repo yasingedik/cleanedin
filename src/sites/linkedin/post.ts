@@ -11,5 +11,6 @@ export interface ExtractedPost extends Interpretation {
   identity: PostIdentity;
   contentRevision: string;
   observedAtMs: number;
+  publicationSignal: string | null;
   featureView: string;
 }

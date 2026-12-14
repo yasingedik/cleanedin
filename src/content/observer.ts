@@ -1,193 +1,199 @@
-import { findNearestPostRoot, findPostRoots, isPostRootNode } from '../sites/linkedin/feed-root';
+import { BatchScheduler, QUEUE_LIMIT } from '../application/scheduler';
+import {
+  discoverPostRoots,
+  findNearestPostRoot,
+  isGlobalContainer,
+  mayContainFeed,
+  POST_ATTRIBUTES
+} from '../sites/linkedin/feed-root';
 
 type ObserverOptions = {
   getRoot: () => HTMLElement | null;
   onPosts: (roots: HTMLElement[]) => void;
+  tracked?: () => Iterable<HTMLElement>;
   onRemoval?: (subtree: HTMLElement) => void;
+  onRootChange?: (root: HTMLElement | null) => void;
   debounceMs?: number;
 };
 
+function isUi(node: Node): boolean {
+  const element = node instanceof Element ? node : node.parentElement;
+  return Boolean(element?.closest('[data-cleanedin-ui="1"]'));
+}
+
+function hasPageNode(nodes: NodeList): boolean {
+  for (const node of nodes) if (!isUi(node)) return true;
+  return false;
+}
+
 export class FeedObserver {
-  private readonly getRoot: () => HTMLElement | null;
-
-  private readonly onPosts: (roots: HTMLElement[]) => void;
-
-  private readonly onRemoval?: (subtree: HTMLElement) => void;
-
-  private readonly debounceMs: number;
-
-  private observer: MutationObserver | null = null;
-
-  private rootLifecycleObserver: MutationObserver | null = null;
-
   private currentRoot: HTMLElement | null = null;
-
+  private readonly lifecycle = new MutationObserver((records) => this.checkRoot(records));
+  private readonly mutations = new MutationObserver((records) => this.handleMutations(records));
+  private readonly queue: BatchScheduler<HTMLElement>;
+  private owners = new WeakSet<HTMLElement>();
   private active = false;
 
-  private queue = new Set<HTMLElement>();
-
-  private timer: number | null = null;
-
-  constructor(options: ObserverOptions) {
-    this.getRoot = options.getRoot;
-    this.onPosts = options.onPosts;
-    this.onRemoval = options.onRemoval;
-    this.debounceMs = options.debounceMs ?? 80;
+  constructor(private readonly options: ObserverOptions) {
+    this.queue = new BatchScheduler(
+      (batch) => this.flush(batch),
+      () => this.reconcile(),
+      options.debounceMs ?? 80
+    );
   }
 
-  start(): void {
-    if (this.active) {
-      this.ensureRootAttachment();
-      return;
+  private *reconcile() {
+    const feed = this.currentRoot;
+    if (!feed) return;
+    // A recycled node can lose every discovery marker during overflow.
+    // Revalidate those cards too so stale hidden effects are released.
+    const seen = new WeakSet<HTMLElement>();
+    for (const root of discoverPostRoots(feed)) {
+      seen.add(root);
+      yield root;
     }
-
-    this.active = true;
-    this.observeRootLifecycle();
-    this.ensureRootAttachment();
+    for (const root of this.options.tracked?.() ?? []) {
+      if (!seen.has(root)) yield root;
+    }
   }
 
-  restart(): void {
+  get pendingCount() {
+    return this.queue.size;
+  }
+
+  start() {
     if (!this.active) {
-      this.start();
-      return;
+      this.active = true;
+      this.lifecycle.observe(document.documentElement, { childList: true, subtree: true });
     }
-
-    this.ensureRootAttachment();
+    this.attach();
   }
 
-  stop(): void {
+  restart() {
+    this.start();
+  }
+
+  stop() {
     this.active = false;
-
-    this.disconnectObserver();
-    this.rootLifecycleObserver?.disconnect();
-    this.rootLifecycleObserver = null;
-    this.currentRoot = null;
-
-    if (this.timer !== null) {
-      window.clearTimeout(this.timer);
-      this.timer = null;
-    }
-
-    this.queue.clear();
+    this.lifecycle.disconnect();
+    this.detach();
   }
 
-  private observeRootLifecycle(): void {
-    if (this.rootLifecycleObserver) {
-      return;
-    }
+  private detach() {
+    this.mutations.disconnect();
+    this.queue.cancel();
+    this.currentRoot = null;
+    this.owners = new WeakSet();
+  }
 
-    const target = document.documentElement ?? document.body;
-    if (!target) {
-      return;
-    }
-
-    this.rootLifecycleObserver = new MutationObserver((records) => {
-      if (!this.active) {
-        return;
+  private checkRoot(records: MutationRecord[]) {
+    if (!this.active) return;
+    const feed = this.currentRoot;
+    let resolve = Boolean(feed && !feed.isConnected);
+    for (const record of records) {
+      for (const node of record.removedNodes) {
+        if (!feed || (feed.isConnected && !feed.contains(record.target))) continue;
+        if (!(node instanceof HTMLElement) || isUi(node)) continue;
+        if (!node.isConnected || !feed.contains(node)) {
+          this.options.onRemoval?.(node);
+        }
       }
-
-      // This observer also sees removal of the entire feed. Check final
-      // connectivity so a move in the same batch doesn't drop live cards.
-      if (this.onRemoval) {
-        for (const record of records) {
-          for (const node of record.removedNodes) {
-            if (node instanceof HTMLElement && !node.isConnected && node.dataset.cleanedinUi !== '1') {
-              this.onRemoval(node);
-            }
+      if (!resolve) {
+        for (const node of record.addedNodes) {
+          if (node instanceof HTMLElement && !isUi(node) && (!feed || mayContainFeed(node))) {
+            resolve = true;
+            break;
           }
         }
       }
-
-      if (this.currentRoot && !this.currentRoot.isConnected) {
-        this.disconnectObserver();
-        this.currentRoot = null;
-      }
-
-      this.ensureRootAttachment();
-    });
-
-    this.rootLifecycleObserver.observe(target, {
-      childList: true,
-      subtree: true
-    });
+    }
+    if (resolve) this.attach();
   }
 
-  private ensureRootAttachment(): void {
-    const nextRoot = this.getRoot();
-    if (!nextRoot) {
-      return;
-    }
-
-    if (this.currentRoot === nextRoot && this.observer) {
-      return;
-    }
-
-    this.disconnectObserver();
-    this.currentRoot = nextRoot;
-    this.observer = new MutationObserver((records) => this.handleMutations(records));
-    this.observer.observe(nextRoot, {
+  private attach() {
+    const next = this.options.getRoot();
+    if (next === this.currentRoot) return;
+    this.detach();
+    this.currentRoot = next;
+    this.options.onRootChange?.(next);
+    if (!next) return;
+    this.mutations.observe(next, {
       subtree: true,
       childList: true,
-      attributes: false
+      characterData: true,
+      attributes: true,
+      attributeFilter: POST_ATTRIBUTES
     });
-
-    this.enqueue(findPostRoots(nextRoot));
+    this.queue.refresh();
   }
 
-  private disconnectObserver(): void {
-    this.observer?.disconnect();
-    this.observer = null;
+  private owner(node: HTMLElement) {
+    for (let parent: HTMLElement | null = node; parent && parent !== this.currentRoot; parent = parent.parentElement) {
+      if (this.owners.has(parent)) return parent;
+    }
+    return findNearestPostRoot(node);
   }
 
-  private handleMutations(records: MutationRecord[]): void {
-    const next: HTMLElement[] = [];
-
+  private handleMutations(records: MutationRecord[]) {
+    const feed = this.currentRoot;
+    if (!feed) return;
+    const touched = new WeakSet<HTMLElement>();
     for (const record of records) {
-      for (const node of record.addedNodes) {
-        if (!(node instanceof HTMLElement) || node.closest('[data-cleanedin-ui="1"]')) {
+      if (this.queue.awaitingScan) break;
+      const target = record.target instanceof HTMLElement ? record.target : record.target.parentElement;
+      if (!target || !feed.contains(target) || isUi(target)) continue;
+      if (record.type === 'childList' && !hasPageNode(record.addedNodes) && !hasPageNode(record.removedNodes)) continue;
+
+      if (target !== feed) {
+        if (touched.has(target)) continue;
+        const owner = this.owner(target);
+        if (owner && owner !== feed && feed.contains(owner)) {
+          touched.add(target);
+          this.queue.enqueue(owner);
           continue;
         }
-
-        next.push(node);
       }
-    }
-
-    this.enqueue(next);
-  }
-
-  private enqueue(nodes: HTMLElement[]): void {
-    for (const node of nodes) {
-      if (isPostRootNode(node)) {
-        this.queue.add(node);
+      // A bulk replacement should not resolve hundreds of cards synchronously.
+      if (record.addedNodes.length > QUEUE_LIMIT) {
+        this.queue.refresh();
+        break;
       }
-
-      const closest = findNearestPostRoot(node);
-      if (closest) {
-        this.queue.add(closest);
+      // Inserts outside a known card may be a card or a batch wrapper.
+      for (const node of record.addedNodes) {
+        if (this.queue.awaitingScan) break;
+        if (!(node instanceof HTMLElement) || isUi(node) || !feed.contains(node)) continue;
+        const owner = this.owner(node);
+        if (owner && owner !== feed && feed.contains(owner)) this.queue.enqueue(owner);
+        else if (node.firstElementChild) {
+          this.enqueue(discoverPostRoots(node));
+        }
       }
-
-      for (const root of findPostRoots(node)) {
-        this.queue.add(root);
-      }
-    }
-
-    if (this.queue.size && this.timer === null) {
-      this.timer = window.setTimeout(() => this.flush(), this.debounceMs);
     }
   }
 
-  private flush(): void {
-    this.timer = null;
-
-    if (this.queue.size === 0) {
-      return;
+  enqueue(roots: Iterable<HTMLElement>) {
+    for (const root of roots) {
+      if (this.queue.awaitingScan) break;
+      this.queue.enqueue(root);
     }
+  }
 
-    const payload = [...this.queue].filter((node) => node.isConnected);
-    this.queue.clear();
-
-    if (payload.length > 0) {
-      this.onPosts(payload);
+  private flush(batch: HTMLElement[]) {
+    const feed = this.currentRoot;
+    if (!feed?.isConnected) return;
+    const roots: HTMLElement[] = [];
+    for (const root of batch) {
+      if (root === feed || !feed.contains(root)) continue;
+      if (isGlobalContainer(root)) {
+        if (this.owners.delete(root)) {
+          this.options.onRemoval?.(root);
+          this.queue.refresh();
+        }
+        continue;
+      }
+      this.owners.add(root);
+      roots.push(root);
     }
+    if (roots.length) this.options.onPosts(roots);
   }
 }

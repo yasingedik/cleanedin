@@ -32,7 +32,7 @@ CI rather than claimed as a local result.
 | Relationships and age | All four connection levels, all four profile types, missing age, equality, exceeding limit and fixed-clock absolute timestamps |
 | Rendering and reveal | Outer card hiding, badge content/count, disabled cleanup, reveal across reevaluation/replacement and explicit reset |
 | DOM and identity | Separate render/feature roots, comments inside/outside extraction scope, quoted nested posts, missing fields, deterministic fallback identities |
-| Mutation limitation | `observer-baseline.test.ts` reproduces stale state after attribute/text changes and recovery after element insertion |
+| Mutation handling | `observer-baseline.test.ts` now requires independent text, attribute and child changes to update decisions (#29) |
 | Security output | `tests/security/render-output.test.ts` checks the actual badge DOM and reveal action using literal HTML/script-like keywords |
 | Real input and persistence | `tests/e2e/settings-baseline.spec.ts` edits a textarea, checks durable storage and feed visibility, reopens controls, reads a downloaded export, imports mixed data, checks literal badge rendering and verifies failed JSON imports preserve settings |
 
@@ -58,7 +58,9 @@ counts and the tested commit.
 The table records the original #20 results. In #26 the [baseline tests](../../../tests/fixtures/behavior-baseline.test.ts)
 now require comments and nested cards to leave parent decisions unchanged.
 The quoted post still matches video when evaluated directly. [Adapter fixtures](../../../tests/fixtures/linkedin-adapter.test.ts)
-also check identity, action clusters and commentary. The observation gap remains for #29.
+also check identity, action clusters and commentary. In #29 the [observer tests](../../../tests/fixtures/observer-baseline.test.ts)
+require updates without a later insertion. [Tracking tests](../../../tests/fixtures/feed-tracking.test.ts)
+cover overflow, late feeds, virtualized cards and age changes.
 No pre-existing test failure was observed in the baseline suites.
 
 ## Repeatable performance workload
@@ -75,6 +77,13 @@ automatically overwritten result of subsequent refactors.
 | Growing feed | Append to 25, then 50, then 100 posts; every other post is an ad | 25, 25, then 50 new evaluations; 13, 25, then 50 hidden posts/badges |
 | Settings changes | Four disable/enable passes over 100 posts | 400 evaluations; every disabled pass reveals all posts; final 50 hidden posts/badges |
 | Repeated mutations | Add 100 elements across ten of 100 posts in one burst | One observer callback, ten evaluations, 50 hidden posts/badges |
+
+From #29 the workload uses the production tracker for reads and decisions.
+Growth still discovers all cards and evaluates only new roots. The settings
+scenario drains scheduled batches and must perform zero new extraction reads.
+The mutation burst must read exactly ten cards. The report records the batch
+and queue limits; the overflow fixture checks the actual cap and yielding.
+These are component timings, including the cost of the new container guards.
 
 One identical warmup precedes three measured repetitions. The report includes
 every raw timing and min/median/max, deterministic work counters, Node/OS/CPU and

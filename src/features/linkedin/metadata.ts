@@ -294,12 +294,16 @@ function extractProfileType(
   return 'other';
 }
 
+export function publicationSignal(source: PostObservations): string | null {
+  return source.timestampText ?? extractLeadTimestampToken(source.headerText.slice(0, 360));
+}
+
 export function interpretMetadata(source: PostObservations, nowMs: number) {
   const lead = source.headerText.slice(0, 360);
   const actorNames = extractActorNames(source, lead);
   const connectionLevel = connectionFrom(source);
   const profileType = extractProfileType(source, actorNames, connectionLevel);
-  const timestamp = source.timestampText ?? extractLeadTimestampToken(lead);
+  const timestamp = publicationSignal(source);
   const hours = parseAgeHours(timestamp, nowMs);
   return {
     actorNames,

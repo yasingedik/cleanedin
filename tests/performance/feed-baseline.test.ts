@@ -6,13 +6,17 @@ import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { expect, it, vi } from 'vitest';
 import {
-  findNearestPostTarget,
+  resolveObservedTarget,
   findPostTargets
 } from '../../src/sites/linkedin/feed-root';
 import { FeedObserver } from '../../src/content/observer';
 import { PostEffects } from '../../src/ui/post-effects';
-import { evaluate as evaluatePost, features, settings } from '../fixtures/baseline/helpers';
-import type { FilterSettings } from '../../src/shared/types';
+import { features, settings } from '../fixtures/baseline/helpers';
+import { PostTracker } from '../../src/application/post-tracker';
+import { BATCH_SIZE, QUEUE_LIMIT } from '../../src/application/scheduler';
+import { extractPostFeatures } from '../../src/content/extractor';
+import { decidePostVisibility } from '../../src/features/linkedin/decision';
+import type { ExtractedPost } from '../../src/sites/linkedin/post';
 
 const effects = new PostEffects(features);
 
@@ -30,6 +34,8 @@ type Sample = {
   hidden: number;
   badges: number;
   callbacks?: number;
+  reads: number;
+  maxBatch?: number;
 };
 
 function createPost(index: number): HTMLElement {
@@ -40,24 +46,19 @@ function createPost(index: number): HTMLElement {
   return root;
 }
 
-function evaluate(root: HTMLElement, config: FilterSettings): void {
-  const target = findNearestPostTarget(root);
-  if (!target) throw new Error('Benchmark fixture was not recognized');
-  const post = features(target.renderRoot, target.featureRoot);
-  effects.render(post, evaluatePost(post, config), config);
-}
-
 function outcome(
   scenario: string,
   posts: number,
   started: number,
-  evaluations: number
+  evaluations: number,
+  reads: number
 ): Sample {
   return {
     scenario,
     posts,
     elapsedMs: Math.round((performance.now() - started) * 1000) / 1000,
     evaluations,
+    reads,
     hidden: document.querySelectorAll('article.cleanedin-hidden').length,
     badges: document.querySelectorAll('.cleanedin-badge').length
   };
@@ -70,53 +71,72 @@ async function workload(): Promise<Sample[]> {
   const config = settings();
   const samples: Sample[] = [];
   const seen = new Set<HTMLElement>();
+  let reads = 0;
+  let evaluations = 0;
+  const tracker = new PostTracker<ExtractedPost>({
+    current: () => true,
+    read(root, previous, now) {
+      const target = resolveObservedTarget(root);
+      if (!target) throw new Error('Benchmark fixture was not recognized');
+      reads++;
+      return extractPostFeatures(root, target.featureRoot, now, previous);
+    },
+    render(post, now) {
+      evaluations++;
+      effects.render(post, decidePostVisibility(post.facts, config, now), config);
+    },
+    release: root => effects.release(root)
+  });
   let count = 0;
   for (const size of SIZES) {
+    reads = evaluations = 0;
     const started = performance.now();
     for (; count < size; count += 1) feed.append(createPost(count));
     const added = findPostTargets(feed).filter(
       (target) => !seen.has(target.renderRoot)
     );
-    for (const target of added) {
-      seen.add(target.renderRoot);
-      evaluate(target.renderRoot, config);
-    }
-    const sample = outcome('growing-feed', size, started, added.length);
+    for (const target of added) seen.add(target.renderRoot);
+    tracker.observe(added.map(target => target.renderRoot));
+    const sample = outcome('growing-feed', size, started, evaluations, reads);
+    expect(evaluations).toBe(added.length);
+    expect(reads).toBe(added.length);
     expect(sample.hidden).toBe(Math.ceil(size / 2));
     expect(sample.badges).toBe(sample.hidden);
     expect(seen.size).toBe(size);
     samples.push(sample);
   }
 
+  reads = evaluations = 0;
   const started = performance.now();
   for (let pass = 0; pass < SETTINGS_PASSES; pass += 1) {
     config.enabled = pass % 2 !== 0;
-    for (const root of seen) evaluate(root, config);
+    tracker.reevaluate();
+    await vi.advanceTimersByTimeAsync(240);
     expect(document.querySelectorAll('article.cleanedin-hidden')).toHaveLength(
       config.enabled ? 50 : 0
     );
   }
   samples.push(
-    outcome('settings-reevaluation', count, started, count * SETTINGS_PASSES)
+    outcome('settings-reevaluation', count, started, evaluations, reads)
   );
 
+  expect(evaluations).toBe(count * SETTINGS_PASSES);
+  expect(reads).toBe(0);
   let callbacks = 0;
-  let evaluations = 0;
+  let maxBatch = 0;
   const observer = new FeedObserver({
     getRoot: () => feed,
     onPosts: (roots) => {
       callbacks += 1;
-      for (const root of roots) {
-        evaluate(root, config);
-        evaluations += 1;
-      }
+      maxBatch = Math.max(maxBatch, roots.length);
+      tracker.observe(roots);
     }
   });
   try {
     observer.start();
     await vi.advanceTimersByTimeAsync(240);
-    callbacks = 0;
-    evaluations = 0;
+    expect(maxBatch).toBeLessThanOrEqual(BATCH_SIZE);
+    callbacks = reads = evaluations = maxBatch = 0;
     const roots = [...seen].slice(0, TOUCHED_POSTS);
     const mutationStarted = performance.now();
     for (let i = 0; i < BURST_SIZE; i += 1) {
@@ -131,11 +151,15 @@ async function workload(): Promise<Sample[]> {
       'repeated-element-mutations',
       count,
       mutationStarted,
-      evaluations
+      evaluations, reads
     );
-    samples.push({ ...sample, callbacks });
+    expect(reads).toBe(TOUCHED_POSTS);
+    expect(sample.hidden).toBe(50);
+    expect(sample.badges).toBe(50);
+    samples.push({ ...sample, callbacks, maxBatch });
   } finally {
     observer.stop();
+    tracker.reset();
   }
   document.body.innerHTML = '';
   effects.dispose();
@@ -215,6 +239,8 @@ it('records repeatable component workloads with counters and environment', async
         burstSize: BURST_SIZE,
         touchedPosts: TOUCHED_POSTS,
         debounceMs: 80,
+        batchSize: BATCH_SIZE,
+        queueLimit: QUEUE_LIMIT,
         advancedTimersMs: 240,
         scope:
           'jsdom component pipeline; virtual debounce timers; real wall time; excludes layout, extension APIs and content-controller startup'

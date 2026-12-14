@@ -65,9 +65,12 @@ const NON_FEED_RAIL_SELECTOR = [
 ].join(', ');
 
 const ROOT_IDENTITY_SELECTOR = '[data-urn], [data-id], [data-activity-urn], [data-update-id], [data-occludable-job-id]';
-const ACTOR_PROFILE_LINK_SELECTOR = ['a[href*="/in/"]', 'a[href*="/company/"]', 'a[href*="/school/"]', 'a[href*="/groups/"]'].join(
-  ', '
-);
+const ACTOR_PROFILE_LINK_SELECTOR = [
+  'a[href*="/in/"]',
+  'a[href*="/company/"]',
+  'a[href*="/school/"]',
+  'a[href*="/groups/"]'
+].join(', ');
 const LISTITEM_CONTROL_SELECTOR = 'button, [role="button"], a[role="button"]';
 const FEED_CONTENT_MARKER_SELECTOR = [
   '[data-testid="expandable-text-box"]',
@@ -204,18 +207,30 @@ function hasModernListitemFallbackSignal(root: HTMLElement): boolean {
   const buttonCount = root.querySelectorAll('button').length;
   const hasFeedActionCluster = actionKeywordHits >= 2 || buttonCount >= 4;
   const hasContentMarker =
-    Boolean(root.querySelector(FEED_CONTENT_MARKER_SELECTOR)) || normalizeInlineText(root.textContent ?? '').length >= 180;
+    Boolean(root.querySelector(FEED_CONTENT_MARKER_SELECTOR)) ||
+    normalizeInlineText(root.textContent ?? '').length >= 180;
 
   return hasContentMarker && (hasFeedActionCluster || hasFollowAction || hasPostMenuHint);
 }
 
-function isGlobalContainer(root: HTMLElement): boolean {
-  if (root.matches('html, body, main, [role="main"], #root, [data-testid="mainFeed"]')) {
-    return true;
-  }
+const FEED_CONTAINER =
+  'html, body, main, [role="main"], [role="feed"], #root, [data-testid="mainFeed"], .scaffold-finite-scroll__content, [data-finite-scroll-hotkey-context], [data-view-name="feed"]';
 
-  const feedUpdateCount = root.querySelectorAll(FEATURE_ROOT_SELECTOR).length;
-  return feedUpdateCount > 1 && root.getAttribute('data-view-name') !== 'feed-full-update';
+export function isGlobalContainer(root: HTMLElement): boolean {
+  if (root.matches(FEED_CONTAINER)) return true;
+
+  if (!root.firstElementChild) return false;
+  if (root.querySelector(FEED_CONTAINER)) return true;
+  // Reject unrecognized wrappers spanning multiple independent cards.
+  const cards = root.querySelectorAll(
+    'article, [role="article"], [data-view-name="feed-full-update"], [role="listitem"]:not(li), div[data-urn^="urn:li:activity:"], div[data-id^="urn:li:activity:"], div[data-update-id]'
+  );
+  if (cards.length < 2) return false;
+  // Wrapped posts can contain both an article and its feature root.
+  // Do not depend on the ordering of matches for grouped selectors.
+  let outer = cards[0];
+  for (const card of cards) if (card.contains(outer)) outer = card;
+  return Array.from(cards).some((card) => !outer.contains(card));
 }
 
 function isLikelyPostContainer(root: HTMLElement): boolean {
@@ -274,7 +289,11 @@ function isLikelyPostContainer(root: HTMLElement): boolean {
     return true;
   }
 
-  if (root.matches('li, [role="listitem"]') && hasUpdateLink && (hasActor || hasTime || hasRichContent || buttonCount >= 1 || textLength >= 140)) {
+  if (
+    root.matches('li, [role="listitem"]') &&
+    hasUpdateLink &&
+    (hasActor || hasTime || hasRichContent || buttonCount >= 1 || textLength >= 140)
+  ) {
     return true;
   }
 
@@ -420,20 +439,6 @@ function closestLikelyPostContainer(node: Element): HTMLElement | null {
   return null;
 }
 
-function registerTarget(targets: Map<HTMLElement, PostTarget>, target: PostTarget): void {
-  const existing = targets.get(target.renderRoot);
-  if (!existing) {
-    targets.set(target.renderRoot, target);
-    return;
-  }
-
-  const existingHasDedicatedFeature = existing.featureRoot !== existing.renderRoot;
-  const incomingHasDedicatedFeature = target.featureRoot !== target.renderRoot;
-  if (!existingHasDedicatedFeature && incomingHasDedicatedFeature) {
-    targets.set(target.renderRoot, target);
-  }
-}
-
 export function resolveFeedRoot(doc: Document = document): HTMLElement | null {
   for (const selector of FEED_ROOT_SELECTORS) {
     const found = doc.querySelector<HTMLElement>(selector);
@@ -446,60 +451,7 @@ export function resolveFeedRoot(doc: Document = document): HTMLElement | null {
 }
 
 export function findPostTargets(container: ParentNode): PostTarget[] {
-  const targets = new Map<HTMLElement, PostTarget>();
-
-  for (const featureRoot of maybeQueryAll<HTMLElement>(container, FEATURE_ROOT_SELECTOR)) {
-    const target = createPostTargetFromFeatureRoot(featureRoot, 'feature-root');
-    if (target) {
-      registerTarget(targets, target);
-    }
-  }
-
-  for (const root of maybeQueryAll<HTMLElement>(container, POST_ROOT_SELECTOR)) {
-    if (isExtensionUiNode(root)) {
-      continue;
-    }
-
-    const target = createPostTargetFromRoot(root, 'selector');
-    if (target) {
-      registerTarget(targets, target);
-    }
-  }
-
-  for (const tracked of maybeQueryAll<HTMLElement>(container, FEED_TRACKING_SELECTOR)) {
-    const candidate = closestLikelyPostContainer(tracked) ?? (isLikelyPostContainer(tracked) ? tracked : null);
-    if (!candidate) {
-      continue;
-    }
-
-    const target = createPostTargetFromRoot(candidate, 'tracking');
-    if (target) {
-      registerTarget(targets, target);
-    }
-  }
-
-  for (const anchor of maybeQueryAll<HTMLAnchorElement>(container, POST_LINK_SELECTOR)) {
-    const candidate = closestLikelyPostContainer(anchor);
-    if (!candidate) {
-      continue;
-    }
-
-    const target = createPostTargetFromRoot(candidate, 'post-link');
-    if (target) {
-      registerTarget(targets, target);
-    }
-  }
-
-  if (targets.size === 0) {
-    for (const fallback of maybeQueryAll<HTMLElement>(container, 'article, [role="article"], [role="listitem"]')) {
-      const target = createPostTargetFromRoot(fallback, 'fallback');
-      if (target) {
-        registerTarget(targets, target);
-      }
-    }
-  }
-
-  return [...targets.values()];
+  return [...discoverPostTargets(container)];
 }
 
 export function findPostRoots(container: ParentNode): HTMLElement[] {
@@ -515,6 +467,16 @@ export function findNearestPostTarget(node: Element): PostTarget | null {
     return null;
   }
 
+  // A standalone article with its own identity has no wrapper to resolve.
+  // Avoid running the same subtree guards at every resolution step.
+  if (
+    node.matches('article') &&
+    node.matches(ROOT_IDENTITY_SELECTOR) &&
+    !node.closest('li, [role="listitem"], [data-view-name="feed-full-update"]') &&
+    !node.querySelector(FEATURE_ROOT_SELECTOR)
+  ) {
+    return isLikelyPostContainer(node) ? { renderRoot: node, featureRoot: node, source: 'selector' } : null;
+  }
   const nearestFeature = node.closest<HTMLElement>(FEATURE_ROOT_SELECTOR);
   if (nearestFeature) {
     const target = createPostTargetFromFeatureRoot(nearestFeature, 'feature-root');
@@ -551,6 +513,28 @@ export function getPostRootSelectorCounts(doc: ParentNode = document): Record<st
   return counts;
 }
 
+function hasActionCluster(root: HTMLElement): boolean {
+  const card = postScope(root);
+  return card.text().trim().length >= 120 && card.all('button').length >= 3;
+}
+
+export function resolveObservedTarget(root: HTMLElement): PostTarget | null {
+  const nearest = findNearestPostTarget(root);
+  if (nearest) return nearest.renderRoot === root ? nearest : null;
+  // A seed is allowed only with the same evidence used at discovery.
+  if (
+    !(root.matches('article, [role="article"]') || (root.matches('li') && root.matches(ROOT_IDENTITY_SELECTOR))) ||
+    root.closest(COMMENTS) ||
+    root.closest(NON_FEED_RAIL_SELECTOR) ||
+    isExtensionUiNode(root) ||
+    isNestedCard(root) ||
+    isGlobalContainer(root) ||
+    !hasActionCluster(root)
+  )
+    return null;
+  return { renderRoot: root, featureRoot: root, source: 'fallback' };
+}
+
 export function findActionClusterSeedRoots(): HTMLElement[] {
   const scope = document.querySelector('main') ?? document.body ?? document.documentElement;
   if (!scope) {
@@ -561,7 +545,11 @@ export function findActionClusterSeedRoots(): HTMLElement[] {
   const buttons = scope.querySelectorAll<HTMLButtonElement>('button');
 
   for (const button of buttons) {
-    if (button.closest(COMMENTS) || isNestedCard(button) || button.closest('.cleanedin-badge, [data-cleanedin-ui="1"]')) {
+    if (
+      button.closest(COMMENTS) ||
+      isNestedCard(button) ||
+      button.closest('.cleanedin-badge, [data-cleanedin-ui="1"]')
+    ) {
       continue;
     }
 
@@ -572,7 +560,11 @@ export function findActionClusterSeedRoots(): HTMLElement[] {
       continue;
     }
 
-    if (candidate.classList.contains('cleanedin-badge') || candidate.closest('.cleanedin-badge')) {
+    if (
+      isGlobalContainer(candidate) ||
+      candidate.classList.contains('cleanedin-badge') ||
+      candidate.closest('.cleanedin-badge')
+    ) {
       continue;
     }
 
@@ -590,13 +582,7 @@ export function findActionClusterSeedRoots(): HTMLElement[] {
     }
 
     if (roots.has(candidate)) continue;
-    const card = postScope(candidate);
-    const textLength = card.text().trim().length;
-    const buttonCount = card.all('button').length;
-    if (textLength < 120 || buttonCount < 3) {
-      continue;
-    }
-
+    if (!hasActionCluster(candidate)) continue;
     roots.add(candidate);
     if (roots.size >= 300) {
       break;
@@ -606,57 +592,70 @@ export function findActionClusterSeedRoots(): HTMLElement[] {
   return [...roots];
 }
 
-export function selectTopTargets(targets: PostTarget[]): PostTarget[] {
-  const byRoot = new Map<HTMLElement, PostTarget>();
-  for (const target of targets) {
-    if (!target.renderRoot.isConnected) {
-      continue;
-    }
+// Attribute selectors used in discovery, identity, metadata and category
+// evidence. Exclude style, the renderer's class changes and data-cleanedin-*.
+export const POST_ATTRIBUTES = [
+  'data-urn',
+  'data-id',
+  'data-activity-urn',
+  'data-update-id',
+  'data-occludable-job-id',
+  'id',
+  'componentkey',
+  'data-view-name',
+  'data-view-tracking-scope',
+  'data-activity-type',
+  'data-test-id',
+  'data-testid',
+  'data-sponsored-update',
+  'data-test-ad-component',
+  'data-ad-preview',
+  'data-control-name',
+  'aria-label',
+  'aria-hidden',
+  'aria-roledescription',
+  'aria-valuenow',
+  'role',
+  'title',
+  'datetime',
+  'href',
+  'src',
+  'action',
+  'width',
+  'height'
+];
 
-    const existing = byRoot.get(target.renderRoot);
-    if (!existing) {
-      byRoot.set(target.renderRoot, target);
-      continue;
-    }
+// The article selector already covers its variants; the link itself
+// resolves div:has(> a) without a relational selector across the whole feed.
+const CANDIDATES = [
+  ...POST_ROOT_SELECTORS.filter((selector) => !selector.startsWith('article[') && !selector.includes(':has(')),
+  FEED_TRACKING_SELECTOR,
+  POST_LINK_SELECTOR
+].join(', ');
+const FEED_HINT =
+  'main, [data-testid="mainFeed"], .scaffold-finite-scroll__content, [data-finite-scroll-hotkey-context], [data-view-name="feed"]';
 
-    const existingHasFeature = existing.featureRoot !== existing.renderRoot;
-    const incomingHasFeature = target.featureRoot !== target.renderRoot;
-    if (!existingHasFeature && incomingHasFeature) {
-      byRoot.set(target.renderRoot, target);
-    }
-  }
-
-  const uniqueTargets = [...byRoot.values()];
-  return uniqueTargets.filter(
-    (target) =>
-      !uniqueTargets.some((candidate) => candidate !== target && candidate.renderRoot.contains(target.renderRoot))
-  );
+export function mayContainFeed(node: HTMLElement): boolean {
+  return node.matches(FEED_HINT) || Boolean(node.firstElementChild && node.querySelector(FEED_HINT));
 }
 
-export function collectVisiblePostRoots(observerRoot: HTMLElement | null): HTMLElement[] {
-  const scopes = new Set<ParentNode>();
-  if (observerRoot) {
-    scopes.add(observerRoot);
+function* discoverPostTargets(container: ParentNode): Generator<PostTarget> {
+  // Resolve expensive target heuristics as the scheduler advances. Keep
+  // nested features attached to the first accepted outer card.
+  const seen = new WeakSet<HTMLElement>();
+  for (const node of container.querySelectorAll<HTMLElement>(CANDIDATES)) {
+    const target = findNearestPostTarget(node);
+    if (!target) continue;
+    const root = target.renderRoot;
+    if (root === container || !container.contains(root) || seen.has(root)) continue;
+    let parent = root.parentElement;
+    while (parent && parent !== container && !seen.has(parent)) parent = parent.parentElement;
+    if (parent && parent !== container) continue;
+    seen.add(root);
+    yield target;
   }
+}
 
-  const feedRoot = resolveFeedRoot(document);
-  if (feedRoot) {
-    scopes.add(feedRoot);
-  }
-
-  const main = document.querySelector('main');
-  if (main) {
-    scopes.add(main);
-  }
-
-  scopes.add(document);
-
-  const targets: PostTarget[] = [];
-  for (const scope of scopes) {
-    targets.push(...findPostTargets(scope));
-  }
-
-  return selectTopTargets(targets)
-    .map((target) => target.renderRoot)
-    .filter((root) => root.isConnected);
+export function* discoverPostRoots(container: HTMLElement): Generator<HTMLElement> {
+  for (const target of discoverPostTargets(container)) yield target.renderRoot;
 }
