@@ -151,7 +151,7 @@ Issue PRs target that branch; one final integration PR will target `main` after
 implementation and candidate validation. See the [architecture](docs/architecture.md)
 and [release scope and workflow](docs/modular-release.md) for the design, preserved
 behavior, browser targets, and ordered issues. The [Firefox desktop candidate](docs/local-browser-testing.md#firefox-desktop-mv3-candidate)
-has a separate build and installed test. Firefox and Safari are not in the current release.
+has a separate build and installed test. The [Safari macOS development build](distribution/safari/README.md) requires Xcode. Neither is in the current release.
 
 ## Roadmap
 

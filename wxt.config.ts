@@ -15,6 +15,19 @@ export default defineConfig({
       }
     })
   }),
+  hooks: {
+    'build:manifestGenerated'(wxt, generated) {
+      if (wxt.config.browser !== 'safari') return;
+      // WXT defaults to a worker for non-Firefox MV3. Reuse its emitted
+      // classic bundle as an MV3 event page. Apple's packager rejects the
+      // redundant MV2 persistent key.
+      const entry = generated.background;
+      if (!entry || !('service_worker' in entry) || entry.type === 'module') {
+        throw new Error('Expected a classic Safari background entry');
+      }
+      generated.background = { scripts: [entry.service_worker] };
+    }
+  },
   zip: { zipSources: false, artifactTemplate: 'cleanedin-{{browser}}.zip' },
   imports: false,
   webExt: { disabled: true },

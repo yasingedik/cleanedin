@@ -71,6 +71,8 @@ Use Node 24 (`.nvmrc`) and `npm ci`. See `docs/ai/README.md` for browser setup.
 
 The quick profile also builds and checks Firefox. For installed Firefox validation see [the setup guide](docs/local-browser-testing.md#firefox-desktop-mv3-candidate) and `npm run test:firefox`.
 
+Quick and full check the Safari web bundle. Use [Safari packaging and live checks](distribution/safari/README.md) on macOS.
+
 Run focused checks while editing, then the relevant profile on the final changes.
 Read `.ai/reports/<profile>.json`; a failed, interrupted or skipped check is not a
 pass. Report exact commands, source revision, results and blockers. A green quick
