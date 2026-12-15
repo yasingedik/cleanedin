@@ -25,7 +25,27 @@ test('touch controls stay compact across rotation, resume and tablet sizes', asy
     await reveal.tap();
     await expect(page.locator('#post-ad')).toBeVisible();
     await open.tap();
-    await video.tap();
+    // Scroll the extension document first, then tap the physical point in
+    // the outer viewport. Verify hit testing on both sides of the frame.
+    await video.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await expect(video).toBeInViewport({ ratio: 1 });
+    const point = await video.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      const y = box.top + box.height / 2;
+      if (document.elementFromPoint(x, y) !== el) throw new Error('Video control obscured');
+      return { x, y };
+    });
+    const bounds = await host.locator('iframe').boundingBox();
+    if (!bounds) throw new Error('Missing panel frame');
+    const x = bounds.x + point.x;
+    const y = bounds.y + point.y;
+    expect(await host.locator('iframe').evaluate((el, p) => document.elementFromPoint(p.x, p.y) === el, { x, y })).toBe(
+      true
+    );
+    await page.touchscreen.tap(x, y);
+    await expect(video).toHaveText('Hide');
+    await expect(frame.locator('button[data-category="celebrated"]')).toHaveText('Show');
     await expect(page.locator('#post-video')).toBeHidden();
     for (const [width, height] of [
       [844, 390],
