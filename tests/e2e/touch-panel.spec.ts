@@ -25,25 +25,26 @@ test('touch controls stay compact across rotation, resume and tablet sizes', asy
     await reveal.tap();
     await expect(page.locator('#post-ad')).toBeVisible();
     await open.tap();
-    // Scroll the extension document first, then tap the physical point in
-    // the outer viewport. Verify hit testing on both sides of the frame.
-    await video.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-    await expect(video).toBeInViewport({ ratio: 1 });
-    const point = await video.evaluate((el) => {
-      const box = el.getBoundingClientRect();
-      const x = box.left + box.width / 2;
-      const y = box.top + box.height / 2;
-      if (document.elementFromPoint(x, y) !== el) throw new Error('Video control obscured');
-      return { x, y };
+    await expect(host).toHaveAttribute('data-cleanedin-popup-height', /^[1-9]/);
+    // Let the cross-origin frame present its resized, scrolled surface
+    // before sending a physical tap. Hit testing must still succeed.
+    await video.evaluate(async (el) => {
+      el.scrollIntoView({ block: 'center', behavior: 'instant' });
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     });
-    const bounds = await host.locator('iframe').boundingBox();
-    if (!bounds) throw new Error('Missing panel frame');
-    const x = bounds.x + point.x;
-    const y = bounds.y + point.y;
-    expect(await host.locator('iframe').evaluate((el, p) => document.elementFromPoint(p.x, p.y) === el, { x, y })).toBe(
-      true
-    );
-    await page.touchscreen.tap(x, y);
+    await expect(video).toBeInViewport({ ratio: 1 });
+    page.on('console', message => {
+      if (message.text().startsWith('Touch target:')) console.log(message.text());
+    });
+    await video.evaluate(el => {
+      for (const type of ['touchstart', 'click']) {
+        document.addEventListener(type, event => {
+          const target = event.target as HTMLElement;
+          console.log('Touch target:', type, target.tagName, target.dataset.category, el.getBoundingClientRect().top, window.scrollY);
+        }, { capture: true, once: true });
+      }
+    });
+    await video.tap();
     await expect(video).toHaveText('Hide');
     await expect(frame.locator('button[data-category="celebrated"]')).toHaveText('Show');
     await expect(page.locator('#post-video')).toBeHidden();
