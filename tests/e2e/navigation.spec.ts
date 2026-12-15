@@ -1,3 +1,4 @@
+import { feedSmoke } from '../browser/feed-smoke';
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { launchExtensionSession } from './helpers/extension';
@@ -32,15 +33,16 @@ test('page-world history, traversal and restoration activate exactly one feed se
       await expect(html).toHaveAttribute('data-cleanedin-observed-posts', String(posts));
     }
 
-    await offFeed();
-    // Playwright executes these calls in LinkedIn's main world. No DOM
-    // mutation, synthetic popstate, custom event or extension API signals them.
-    await page.evaluate(() => history.pushState({}, '', '/feed?sort=recent'));
-    await onFeed(3, 1);
-    await badges.getByRole('button', { name: 'Show once' }).press('Enter');
-    await expect(ad).toBeVisible();
-    await page.evaluate(() => history.replaceState({}, '', '/feedback'));
-    await offFeed();
+    await feedSmoke({
+      offFeed,
+      enter: () => page.evaluate(() => history.pushState({}, '', '/feed?sort=recent')),
+      filtered: () => onFeed(3, 1),
+      async reveal() {
+        await badges.getByRole('button', { name: 'Show once' }).press('Enter');
+        await expect(ad).toBeVisible();
+      },
+      leave: () => page.evaluate(() => history.replaceState({}, '', '/feedback'))
+    });
     await page.evaluate(() => {
       document
         .querySelector('#feed-root')!

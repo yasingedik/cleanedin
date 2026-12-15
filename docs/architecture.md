@@ -28,11 +28,15 @@ Baseline source paths below may move as later issues are completed.
 
 [WXT](../wxt.config.ts) combines [shared metadata](../manifest.json) with
 [entrypoints](../entrypoints/) to generate the MV3 manifest. The Chromium
-[production build](../scripts/build.mjs) writes to `dist/`. Each tab owns its
+[production build](../scripts/build.mjs) writes to `dist/`. The Firefox MV3 target uses WXT background scripts (a
+nonpersistent event page), a stable Gecko ID for sync, a 128.0 minimum and
+no developer data collection. Both register the same writer synchronously.
+Firefox packaging and [installed tests](local-browser-testing.md#firefox-desktop-mv3-candidate)
+are separate from Chrome publishing. Each tab owns its
 filtering state. The toolbar popup and the in-feed iframe load the same
 `popup.html` in separate documents. Only this document is web-accessible to
 LinkedIn; its script and stylesheet load within the extension origin.
-The worker serializes edits, imports and install/update initialization. Filtering reads the
+The background handler serializes edits, imports and install/update initialization. Filtering reads the
 rendered DOM; it is not a network blocker.
 
 ```mermaid

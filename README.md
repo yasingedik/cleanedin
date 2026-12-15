@@ -150,8 +150,8 @@ The next cross-browser version is developed on `develop/modular-extension`.
 Issue PRs target that branch; one final integration PR will target `main` after
 implementation and candidate validation. See the [architecture](docs/architecture.md)
 and [release scope and workflow](docs/modular-release.md) for the design, preserved
-behavior, browser targets, and ordered issues. Firefox and Safari support are
-planned and are not part of the current release.
+behavior, browser targets, and ordered issues. The [Firefox desktop candidate](docs/local-browser-testing.md#firefox-desktop-mv3-candidate)
+has a separate build and installed test. Firefox and Safari are not in the current release.
 
 ## Roadmap
 

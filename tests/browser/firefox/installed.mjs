@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { feedSmoke } from '../feed-smoke.ts';
+import { launch, waitFor } from './driver.mjs';
+import { fixtureProxy } from './fixture.mjs';
+
+const path = resolve('.output/cleanedin-firefox.zip');
+const id = 'cleanedin@yasingedik.github.io';
+console.log('Archive SHA256', createHash('sha256').update(readFileSync(path)).digest('hex'));
+
+async function exercise({ request, run, chrome }) {
+  assert.equal(await request('/moz/addon/install', { path, temporary: true }), id);
+  const policy = 'const policy = WebExtensionPolicy.getByID(arguments[0]);';
+  const state = () => chrome(policy + 'return policy.extension.backgroundState;', id);
+  const popup = await chrome(policy + "return policy.getURL('/popup.html');", id);
+  assert.match(popup, /^moz-extension:\/\/[^/]+\/popup\.html$/);
+  console.log('Installed', id);
+  const open = (url) => request('/url', { url });
+  const check = (label, expression) => waitFor(label, () => run('return ' + expression));
+  const hidden = (selector) => "getComputedStyle(document.querySelector('" + selector + "')).display === 'none'";
+  const ad = hidden('#post-ad');
+  const video = hidden('#post-video');
+  const panel = "document.querySelector('#cleanedin-floating-options iframe')";
+  const button = "document.querySelector('button[data-category=video]')";
+  const enter = async () => {
+    await run("history.pushState({}, '', '/feed?sort=recent')");
+  };
+  const filtered = async () => {
+    await check(
+      'injection, CSS and badge',
+      ad + " && document.querySelectorAll('.cleanedin-badge').length === 1 && !!" + panel
+    );
+    assert.equal(await run('return ' + panel + '.src'), popup);
+  };
+  await open('https://www.linkedin.com/jobs/');
+  await check('non-feed content script', "document.documentElement.dataset.cleanedinObservedPosts === '0'");
+  await feedSmoke({
+    offFeed: () =>
+      check('no feed effects', '!' + panel + " && !document.querySelector('.cleanedin-badge') && !(" + ad + ')'),
+    enter,
+    filtered,
+    async reveal() {
+      assert.equal(
+        await run("return document.querySelector('.cleanedin-badge button').textContent.trim()"),
+        'Show once'
+      );
+      await run("document.querySelector('.cleanedin-badge button').click()");
+      await check('temporary reveal', '!(' + ad + ')');
+    },
+    async leave() {
+      await run("history.replaceState({}, '', '/feedback')");
+    }
+  });
+  console.log('Navigation, filtering, Show once and cleanup passed');
+  await enter();
+  await filtered();
+  const feed = await request('/window');
+  const { handle } = await request('/window/new', { type: 'tab' });
+  const focus = (handle) => request('/window', { handle });
+  await focus(handle);
+  await open(popup);
+  await check('popup loaded', button + "?.textContent === 'Show'");
+  await run(button + '.click()');
+  await check('writer acknowledgement', "document.querySelector('#status').textContent === 'Saved'");
+  await focus(feed);
+  await check('popup change reached feed', video);
+  console.log('Popup, messaging and change propagation passed');
+
+  // Stop only the event page. The next edit must wake it and persist.
+  if ((await state()) === 'running') {
+    await chrome(policy + 'policy.extension.terminateBackground({disableResetIdleForTest:true});', id);
+  }
+  await waitFor('background stopped', async () => (await state()) === 'stopped');
+  console.log('Event page stopped');
+  await request('/frame', { id: await run('return ' + panel) });
+  await check('embedded controls updated', button + "?.textContent === 'Hide'");
+  await run(button + '.click()');
+  await request('/frame', { id: null });
+  await check('embedded edit reached feed', '!(' + video + ')');
+  await waitFor('event page resumed', async () => (await state()) === 'running');
+  await focus(handle);
+  await check('embedded edit reached popup', button + "?.textContent === 'Show'");
+  await run(button + '.click()');
+  await check('second save', "document.querySelector('#status').textContent === 'Saved'");
+  await request('/refresh', {});
+  await check('saved action after reopening', button + "?.textContent === 'Hide'");
+  await focus(feed);
+  await request('/refresh', {});
+  await check('reloaded feed retains both rules', video + ' && ' + ad);
+  console.log('Event page wake, embedded edit and persistence passed');
+}
+
+const proxy = await fixtureProxy();
+try {
+  const driver = await launch(proxy.port);
+  try {
+    await exercise(driver);
+  } finally {
+    await driver.close();
+  }
+} finally {
+  proxy.close();
+}

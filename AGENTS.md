@@ -69,6 +69,8 @@ Use Node 24 (`.nvmrc`) and `npm ci`. See `docs/ai/README.md` for browser setup.
 - `npm run ai:check -- --full`: all of the above, component performance baseline, production dependency audit and
   installed Chromium extension E2E. CI runs this profile under Xvfb.
 
+The quick profile also builds and checks Firefox. For installed Firefox validation see [the setup guide](docs/local-browser-testing.md#firefox-desktop-mv3-candidate) and `npm run test:firefox`.
+
 Run focused checks while editing, then the relevant profile on the final changes.
 Read `.ai/reports/<profile>.json`; a failed, interrupted or skipped check is not a
 pass. Report exact commands, source revision, results and blockers. A green quick
