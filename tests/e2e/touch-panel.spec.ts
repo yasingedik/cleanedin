@@ -7,6 +7,7 @@ test('touch controls stay compact across rotation, resume and tablet sizes', asy
   const session = await launchExtensionSession({ allowLocalhost: false, hasTouch: true });
   try {
     const { context } = session;
+    context.setDefaultTimeout(10000);
     const body = readFileSync('tests/e2e/fixtures/feed.html', 'utf8');
     await context.route('https://www.linkedin.com/**', (route) => route.fulfill({ contentType: 'text/html', body }));
     const page = await context.newPage();
@@ -47,24 +48,25 @@ test('touch controls stay compact across rotation, resume and tablet sizes', asy
     await expect(page.locator('#post-video')).toBeHidden();
     await open.tap();
     await expect(video).toHaveText('Hide');
-    await frame.locator('details[data-section-key="data"] summary').tap();
-    const download = page.waitForEvent('download');
-    await frame.locator('#exportBtn').tap();
-    const file = await download;
-    expect(file.suggestedFilename()).toBe('cleanedin-settings.json');
-    await video.tap();
-    await expect(page.locator('#post-video')).toBeVisible();
-    const picker = page.waitForEvent('filechooser');
-    await frame.locator('#importBtn').tap();
-    await (
-      await picker
-    ).setFiles({
-      name: file.suggestedFilename(),
-      mimeType: 'application/json',
-      buffer: readFileSync(await file.path())
-    });
-    await expect(page.locator('#post-video')).toBeHidden();
     await close.tap();
+    // Exercise the standalone extension document for file interactions.
+    // Keep the feed open to independently verify both writes.
+    const popup = await context.newPage();
+    await popup.setViewportSize({ width: 390, height: 844 });
+    await popup.goto(session.popupUrl);
+    const popupVideo = popup.locator('button[data-category="video"]');
+    await expect(popupVideo).toHaveText('Hide');
+    await popup.locator('details[data-section-key="data"] summary').tap();
+    const [file] = await Promise.all([popup.waitForEvent('download'), popup.locator('#exportBtn').tap()]);
+    expect(file.suggestedFilename()).toBe('cleanedin-settings.json');
+    const buffer = readFileSync(await file.path());
+    expect(JSON.parse(buffer.toString()).categoryActions.video).toBe('hide');
+    await popupVideo.tap();
+    await expect(page.locator('#post-video')).toBeVisible();
+    const [picker] = await Promise.all([popup.waitForEvent('filechooser'), popup.locator('#importBtn').tap()]);
+    await picker.setFiles({ name: file.suggestedFilename(), mimeType: 'application/json', buffer });
+    await expect(page.locator('#post-video')).toBeHidden();
+    await popup.close();
     await expect(open).toBeVisible();
   } finally {
     await session.close();
