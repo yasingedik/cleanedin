@@ -13,7 +13,7 @@ signing; keep credentials out of this repository.
 ## Build
 
 1. Install Node 24 and full Xcode with the macOS SDK and
-   `xcrun safari-web-extension-packager` (Xcode 26 toolchain). Select it in
+   `xcrun safari-web-extension-packager` (formerly safari-web-extension-converter; CI selects Xcode 26.3). Select it in
    Xcode Settings → Locations, finish first launch, then run `npm ci`.
 2. Run `npm run package:safari` from the repository root. This builds and
    checks the Safari MV3 files, generates a fresh macOS Swift project in

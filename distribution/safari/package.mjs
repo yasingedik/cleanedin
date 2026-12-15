@@ -37,10 +37,19 @@ const info = {
   bundle
 };
 console.log(info);
+// Apple renamed the converter in newer Xcode releases. Resolve the
+// installed tool before generating anything; never retry a failed build.
+let packager = 'safari-web-extension-packager';
+try {
+  execFileSync('xcrun', ['--find', packager], { stdio: 'ignore' });
+} catch {
+  packager = 'safari-web-extension-converter';
+}
+console.log('Xcode tool:', packager);
 console.log(
   run(
     'xcrun',
-    'safari-web-extension-packager',
+    packager,
     resources,
     '--project-location',
     work,
