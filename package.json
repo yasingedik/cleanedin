@@ -32,6 +32,7 @@
     "build": "node scripts/build.mjs",
     "build:safari": "wxt build -b safari --mv3",
     "test:build:safari": "node scripts/extension-build.test.mjs safari",
+    "package:safari:ios": "node distribution/safari/package.mjs --ios",
     "package:safari": "node distribution/safari/package.mjs",
     "build:firefox": "wxt zip -b firefox --mv3",
     "test:build:firefox": "node scripts/extension-build.test.mjs firefox",

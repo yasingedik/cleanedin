@@ -74,3 +74,13 @@ jobs:
             .output/safari-evidence.json
           if-no-files-found: error
           retention-days: 14
+      - name: Verify the universal host on iPhone and iPad simulators
+        run: npm run package:safari:ios -- --simulate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: safari-mobile-simulator-${{ github.sha }}
+          path: |
+            .output/CleanedIn-iOS-Simulator.zip
+            .output/safari-mobile-evidence.json
+          if-no-files-found: error
+          retention-days: 14
