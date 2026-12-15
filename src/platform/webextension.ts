@@ -56,7 +56,11 @@ export function createWebExtension(api: Api = browser): ExtensionPlatform {
   const areas = api?.storage;
   const runtime = api?.runtime;
   const local = storageArea('storage.local', areas?.local);
-  const sync = areas?.sync == null ? undefined : storageArea('storage.sync', areas.sync);
+  // Safari's first package is local-only. A sync-shaped API does not
+  // demonstrate cross-device persistence. Do not probe it or mix stores.
+  const sync = import.meta.env.BROWSER === 'safari' || areas?.sync == null
+    ? undefined
+    : storageArea('storage.sync', areas.sync);
 
   return {
     storage: {

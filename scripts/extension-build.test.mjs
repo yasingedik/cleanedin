@@ -5,8 +5,9 @@ import { test } from 'node:test';
 import { Script } from 'node:vm';
 import { JSDOM } from 'jsdom';
 
-const firefox = process.argv[2] === 'firefox';
-const root = resolve(firefox ? '.output/firefox-mv3' : 'dist');
+const target = process.argv[2] ?? 'chrome';
+assert.ok(['chrome', 'firefox', 'safari'].includes(target), target);
+const root = resolve(target === 'chrome' ? 'dist' : '.output/' + target + '-mv3');
 const matches = ['https://www.linkedin.com/*'];
 
 function asset(name) {
@@ -35,7 +36,10 @@ test('MV3 preserves the store metadata, icons and storage access', () => {
 });
 
 test('background and distribution metadata match the target', () => {
-  if (firefox) {
+  if (target === 'safari') {
+    assert.deepEqual(manifest.background, { scripts: ['background.js'], persistent: false });
+    assert.equal(manifest.browser_specific_settings, undefined);
+  } else if (target === 'firefox') {
     // MV3 scripts are nonpersistent by default. No service worker fallback.
     assert.deepEqual(manifest.background, { scripts: ['background.js'] });
     assert.deepEqual(manifest.browser_specific_settings, {
@@ -60,7 +64,7 @@ test('manifest injects classic, standalone JS and scoped CSS at document idle', 
   assert.equal(entry.js.length, 1);
   assert.equal(entry.css.length, 1);
   assert.match(asset(entry.css[0]).toString(), /\.cleanedin-hidden\s*\{/);
-  for (const name of [entry.js[0], firefox ? manifest.background.scripts[0] : manifest.background.service_worker]) {
+  for (const name of [entry.js[0], manifest.background.scripts?.[0] ?? manifest.background.service_worker]) {
     const source = asset(name).toString();
     // Parsing as a classic script rejects static imports, exports and import.meta.
     new Script(source, { filename: name });

@@ -51,3 +51,24 @@ jobs:
           path: .output/cleanedin-firefox.zip
           if-no-files-found: error
           retention-days: 14
+
+  safari:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - run: npm ci
+      - name: Build macOS host and verify Safari extension registration
+        run: npm run package:safari -- --register
+      - uses: actions/upload-artifact@v4
+        with:
+          name: safari-macos-development-${{ github.sha }}
+          path: |
+            .output/CleanedIn-macOS.zip
+            .output/safari-evidence.json
+          if-no-files-found: error
+          retention-days: 14

@@ -4,6 +4,7 @@ import { createWebExtension } from '../../../src/platform/webextension';
 import { createSettingsStorage } from '../../../src/shared/storage';
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   fakeBrowser.reset();
 });
@@ -26,6 +27,26 @@ it('uses durable local preferences across clients when sync is absent', async ()
   expect(await createSettingsStorage(localOnly().storage).getSettings()).toMatchObject({
     enabled: false, includeKeywords: ['example']
   });
+});
+
+it('uses only local storage on Safari even if an optional sync API is exposed', async () => {
+  vi.stubEnv('BROWSER', 'safari');
+  const syncRead = vi.spyOn(fakeBrowser.storage.sync, 'get');
+  const syncWrite = vi.spyOn(fakeBrowser.storage.sync, 'set');
+  const storage = createWebExtension(fakeBrowser).storage;
+  const client = createSettingsStorage(storage);
+  await client.initializeStorageDefaults();
+  await client.updateSyncSettings({ enabled: false });
+  await client.updateLocalSettings({ hiddenNames: ['Sample Person'] });
+  const reopened = createSettingsStorage(createWebExtension(fakeBrowser).storage);
+  expect(await reopened.getSettings()).toMatchObject({ enabled: false, hiddenNames: ['sample person'] });
+  const changed = vi.fn();
+  const dispose = storage.subscribe(changed);
+  await fakeBrowser.storage.onChanged.trigger({ enabled: { newValue: true } }, 'sync');
+  expect(changed).not.toHaveBeenCalled();
+  dispose();
+  expect(syncRead).not.toHaveBeenCalled();
+  expect(syncWrite).not.toHaveBeenCalled();
 });
 
 it('keeps private lists local while sync stores common settings', async () => {

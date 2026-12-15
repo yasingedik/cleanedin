@@ -134,6 +134,8 @@ architecture/release docs; link them here instead of creating competing copies.
 
 For settings changes, check [both hosts and compact layout](tasks/31-settings-hosts.md).
 
+Both quick and full also build Safari web assets. The macOS job runs `npm run package:safari -- --register`. See [Safari validation](../../distribution/safari/README.md) for the remaining manual gates.
+
 Both quick and full build Firefox and run its artifact checks. The separate
 Firefox CI job runs `npm run test:firefox` against the unsigned zip. See
 [setup and live checks](../local-browser-testing.md#firefox-desktop-mv3-candidate).

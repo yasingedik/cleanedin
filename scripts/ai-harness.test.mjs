@@ -45,6 +45,8 @@ test('full validation includes all suites and builds before installed extension 
     'build',
     'build:firefox',
     'test:build:firefox',
+    'build:safari',
+    'test:build:safari',
     'audit',
     'test:e2e',
     'test:baseline'

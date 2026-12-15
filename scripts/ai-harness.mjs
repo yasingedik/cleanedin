@@ -121,7 +121,9 @@ export function checkPlan(profile, npmPath) {
         'build',
         'test:build',
         'build:firefox',
-        'test:build:firefox'
+        'test:build:firefox',
+        'build:safari',
+        'test:build:safari'
       ].map(npm)
     );
   if (profile === 'full')
