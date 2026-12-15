@@ -278,3 +278,9 @@
 #cleanedin-floating-options .cleanedin-floating-options__frame-wrap {
   overflow: hidden;
 }
+
+#cleanedin-floating-options[data-mount='compact'] .cleanedin-floating-options__frame-wrap {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1 1 0;
+}

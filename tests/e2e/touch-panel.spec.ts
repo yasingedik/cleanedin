@@ -26,24 +26,11 @@ test('touch controls stay compact across rotation, resume and tablet sizes', asy
     await expect(page.locator('#post-ad')).toBeVisible();
     await open.tap();
     await expect(host).toHaveAttribute('data-cleanedin-popup-height', /^[1-9]/);
-    // Let the cross-origin frame present its resized, scrolled surface
-    // before sending a physical tap. Hit testing must still succeed.
-    await video.evaluate(async (el) => {
-      el.scrollIntoView({ block: 'center', behavior: 'instant' });
-      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    });
+    await video.scrollIntoViewIfNeeded();
     await expect(video).toBeInViewport({ ratio: 1 });
-    page.on('console', message => {
-      if (message.text().startsWith('Touch target:')) console.log(message.text());
-    });
-    await video.evaluate(el => {
-      for (const type of ['touchstart', 'click']) {
-        document.addEventListener(type, event => {
-          const target = event.target as HTMLElement;
-          console.log('Touch target:', type, target.tagName, target.dataset.category, el.getBoundingClientRect().top, window.scrollY);
-        }, { capture: true, once: true });
-      }
-    });
+    expect(
+      await host.locator('.cleanedin-floating-options__frame-wrap').evaluate((el) => el.scrollTop)
+    ).toBeGreaterThan(0);
     await video.tap();
     await expect(video).toHaveText('Hide');
     await expect(frame.locator('button[data-category="celebrated"]')).toHaveText('Show');

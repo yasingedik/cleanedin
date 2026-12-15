@@ -177,20 +177,17 @@ function syncEmbeddedPopupHeight(panel: HTMLElement): void {
     return;
   }
 
-  if (panel.dataset.mount !== 'rail') {
-    frameWrap.style.removeProperty('height');
-    iframe.style.removeProperty('height');
-    return;
-  }
-
   const reportedHeight = readReportedPopupHeight(panel);
-  if (!reportedHeight) {
-    frameWrap.style.removeProperty('height');
+  const mount = panel.dataset.mount;
+  // In compact mode the wrapper scrolls beneath the fixed controls.
+  // Keep the frame at its natural height so touch targets do not move
+  // inside a second, independently scrolling viewport.
+  if (mount === 'rail' && reportedHeight) frameWrap.style.height = `${reportedHeight}px`;
+  else frameWrap.style.removeProperty('height');
+  if (mount === 'fixed' || !reportedHeight) {
     iframe.style.removeProperty('height');
     return;
   }
-
-  frameWrap.style.height = `${reportedHeight}px`;
   iframe.style.height = `${reportedHeight}px`;
 }
 
