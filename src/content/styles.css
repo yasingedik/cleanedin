@@ -117,7 +117,7 @@
   user-select: none;
 }
 
-.cleanedin-feed-status {
+#cleanedin-floating-options .cleanedin-feed-status {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -128,13 +128,13 @@
   font: 12px/1.4 "Segoe UI", Tahoma, sans-serif;
 }
 
-.cleanedin-feed-status[data-status='no-posts'],
-.cleanedin-feed-status[data-status='limited'] {
+#cleanedin-floating-options .cleanedin-feed-status[data-status='no-posts'],
+#cleanedin-floating-options .cleanedin-feed-status[data-status='limited'] {
   background: #fff5de;
   color: #724300;
 }
 
-.cleanedin-feed-status button {
+#cleanedin-floating-options .cleanedin-feed-status button {
   color: inherit;
   font: inherit;
   text-decoration: underline;
@@ -142,7 +142,7 @@
   cursor: pointer;
 }
 
-.cleanedin-floating-options__header {
+#cleanedin-floating-options .cleanedin-floating-options__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -153,17 +153,18 @@
   cursor: move;
 }
 
-.cleanedin-floating-options__header strong {
+#cleanedin-floating-options .cleanedin-floating-options__header strong {
   flex: 1 1 auto;
 }
 
-.cleanedin-floating-options__actions {
+#cleanedin-floating-options .cleanedin-floating-options__actions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.cleanedin-floating-options__dock-btn {
+#cleanedin-floating-options .cleanedin-floating-options__toggle,
+#cleanedin-floating-options .cleanedin-floating-options__dock-btn {
   appearance: none;
   border: 1px solid #d0dae7;
   border-radius: 6px;
@@ -178,13 +179,13 @@
   display: none;
 }
 
-.cleanedin-floating-options__frame-wrap {
+#cleanedin-floating-options .cleanedin-floating-options__frame-wrap {
   width: 100%;
   flex: 1 1 auto;
   min-height: 0;
 }
 
-.cleanedin-floating-options__frame {
+#cleanedin-floating-options .cleanedin-floating-options__frame {
   display: block;
   width: 100%;
   height: 100%;
@@ -192,18 +193,18 @@
   background: #fff;
 }
 
-.cleanedin-floating-options__resize-handle {
+#cleanedin-floating-options .cleanedin-floating-options__resize-handle {
   position: absolute;
   right: 2px;
   bottom: 2px;
-  width: 18px;
-  height: 18px;
+  width: 26px;
+  height: 26px;
   border: 0;
   background: transparent;
   cursor: nwse-resize;
 }
 
-.cleanedin-floating-options__resize-handle::before {
+#cleanedin-floating-options .cleanedin-floating-options__resize-handle::before {
   content: '';
   position: absolute;
   right: 4px;
@@ -212,4 +213,52 @@
   height: 10px;
   border-right: 2px solid #9fb0c6;
   border-bottom: 2px solid #9fb0c6;
+}
+
+#cleanedin-floating-options :focus-visible {
+  outline: 3px solid #0758ab;
+  outline-offset: -3px;
+}
+
+#cleanedin-floating-options .cleanedin-floating-options__toggle,
+#cleanedin-floating-options[data-mount='compact'] .cleanedin-floating-options__dock-btn,
+#cleanedin-floating-options[data-mount='compact'] .cleanedin-floating-options__resize-handle,
+#cleanedin-floating-options[data-mount='compact']:not([data-expanded]) .cleanedin-floating-options__frame-wrap,
+#cleanedin-floating-options[data-mount='compact']:not([data-expanded]) .cleanedin-feed-status {
+  display: none;
+}
+
+#cleanedin-floating-options[data-mount='compact'] {
+  box-sizing: border-box;
+  position: fixed;
+  inset: auto 8px max(8px, env(safe-area-inset-bottom)) auto;
+  z-index: 2147483640;
+  margin: 0;
+  min-height: 0;
+  min-width: 0;
+  max-width: calc(100vw - 16px);
+}
+
+#cleanedin-floating-options[data-mount='compact'][data-expanded] {
+  width: min(420px, calc(100vw - 16px));
+  height: min(620px, 85vh);
+  height: min(620px, 85dvh);
+}
+
+#cleanedin-floating-options[data-mount='compact'] .cleanedin-floating-options__header {
+  cursor: default;
+  padding-block: 3px;
+}
+
+#cleanedin-floating-options[data-mount='compact'] .cleanedin-floating-options__toggle {
+  display: inline-block;
+}
+
+#cleanedin-floating-options[data-mount='compact'] button {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+#cleanedin-floating-options .cleanedin-floating-options__frame-wrap {
+  overflow: hidden;
 }

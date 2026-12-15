@@ -14,9 +14,9 @@ function visit(path: string) {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
-function boot(loadPanel: () => Promise<PanelOptions>) {
+function boot(loadPanel: () => Promise<PanelOptions>, showInFeedOptionsPanel = true) {
   const watchSettings = vi.fn((apply: (snapshot: ReturnType<typeof settings>) => void) => {
-    const refresh = async () => apply(settings());
+    const refresh = async () => apply(settings({ showInFeedOptionsPanel }));
     return { ready: refresh(), refresh, dispose: vi.fn() };
   });
   stop = startContent({ settings: { watchSettings }, panel: loadPanel });
@@ -99,4 +99,28 @@ it('keeps the same session on resume and recreates it once on persisted restore'
   expect(document.querySelectorAll('.cleanedin-badge')).toHaveLength(1);
   expect(element('article').classList.contains('cleanedin-hidden')).toBe(true);
   expect(window.__cleanedin_observed_posts).toBe(1);
+});
+
+it.each(['disabled', 'throws', 'rejects'])('filters new posts when panel %s', async (mode) => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const load = vi.fn((): Promise<PanelOptions> => {
+      if (mode === 'throws') throw new Error('Access denied');
+      return Promise.reject(new Error('Storage unavailable'));
+    });
+    boot(load, mode !== 'disabled');
+    visit('/feed/');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(load).toHaveBeenCalledTimes(mode === 'disabled' ? 0 : 1);
+    expect(document.querySelector('#cleanedin-floating-options')).toBeNull();
+    expect(document.querySelectorAll('.cleanedin-hidden')).toHaveLength(1);
+    element('main').insertAdjacentHTML(
+      'beforeend',
+      '<article data-urn="urn:li:activity:29" data-sponsored-update="true">Second</article>'
+    );
+    await vi.advanceTimersByTimeAsync(300);
+    expect(document.querySelectorAll('.cleanedin-badge')).toHaveLength(2);
+  } finally {
+    warn.mockRestore();
+  }
 });

@@ -59,20 +59,20 @@ function startFeed(options: ContentOptions, initial: FilterSettings, current: ()
     exportReport: () => JSON.stringify(health.report(effects.hidden), null, 2)
   };
 
-  function syncPanel() {
+  async function syncPanel() {
     const request = ++panelRequest;
     if (!options.panel || !activeSettings.showInFeedOptionsPanel) {
       removeFloatingOptionsPanel();
       return;
     }
-    void options
-      .panel()
-      .then((panel) => {
-        if (current() && request === panelRequest) ensureFloatingOptionsPanel(panel, statusSource);
-      })
-      .catch(() => {
-        if (current() && request === panelRequest) console.warn('[cleanedin] Could not mount options panel.');
-      });
+    try {
+      const panel = await options.panel();
+      if (current() && request === panelRequest) ensureFloatingOptionsPanel(panel, statusSource);
+    } catch {
+      if (!current() || request !== panelRequest) return;
+      removeFloatingOptionsPanel();
+      console.warn('[cleanedin] Could not mount options panel.');
+    }
   }
 
   function render(post: ExtractedPost, nowMs: number) {
@@ -154,14 +154,14 @@ function startFeed(options: ContentOptions, initial: FilterSettings, current: ()
     onRemoval: (subtree) => tracker.remove(subtree),
     onRootChange: () => tracker.reset()
   });
-  syncPanel();
+  void syncPanel();
   setRootModeDiagnostics();
   observer.start();
 
   // A late rail can appear after the first panel mount. Keep the previous
   // one-shot layout retry independent of the settings subscription.
   const layoutTimer = window.setTimeout(() => {
-    if (current() && activeSettings.showInFeedOptionsPanel) syncPanel();
+    if (current() && activeSettings.showInFeedOptionsPanel) void syncPanel();
   }, 1200);
   const fallbackTimer = window.setTimeout(() => {
     if (!current()) return;
@@ -193,7 +193,7 @@ function startFeed(options: ContentOptions, initial: FilterSettings, current: ()
   return {
     update(snapshot) {
       activeSettings = snapshot;
-      syncPanel();
+      void syncPanel();
       tracker.reevaluate();
     },
     dispose() {

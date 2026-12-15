@@ -73,7 +73,8 @@ flowchart TD
    to the [filtering core](../src/core/filtering.ts). It returns all matches
    in priority order and selects the first as the primary explanation. [Rendering](../src/ui/post-effects.ts)
    changes visibility and adds a badge with a temporary reveal action.
-6. [Popup controls](../src/popup/index.ts) write preferences through
+6. [Shared controls](../src/ui/settings-view.ts) queue edits via the
+   [settings model](../src/ui/settings-model.ts) and
    [the settings client](../src/settings/commands.ts). Change notifications reload
    settings and reevaluate posts. Route resets dispose observers, timers,
    panel/badge state, and temporary reveals.
@@ -124,7 +125,7 @@ Section state remains in extension-origin localStorage. In-memory browser
 implementations are test inputs only.
 
 The [site adapter](../src/sites/linkedin/panel-mount.ts) finds the rail,
-insertion point and width references for the [panel](../src/content/panel.ts).
+insertion point and width references for the [panel host](../src/ui/panel-host.ts).
 
 ### Feed changes and scheduling
 
@@ -362,10 +363,25 @@ strong ID override outlives a removed post. Route disposal clears it too.
 | Panel geometry and section preferences | Local extension preferences, migrated from existing locations where required |
 | Diagnostics | Local, bounded counters; no routine feed text, names, keyword lists or tokens |
 
-The toolbar and in-feed controls use one settings view model. The site adapter
-supplies mount locations; the panel host owns desktop docking and narrow-screen
-layout. A scoped Shadow DOM host or a retained validated iframe must document
-its tradeoff in #31. Shadow DOM is CSS isolation, not a security boundary.
+The [popup entry](../src/popup/index.ts) mounts the same view in both documents.
+Each instance overlays pending patches on watched snapshots and preserves
+unfinished text. The background writer serializes changes. Section preferences
+stay separate from filter data. The content session can filter without a panel.
+
+We retained the extension iframe. Shadow DOM would isolate styles but leave
+the controls in the site's document. The cross-origin frame keeps names and
+keywords out of that document. Only popup.html needs to be web-accessible,
+only on the LinkedIn origin. The tradeoff is a separate focus context and
+explicit sizing. The child sends only a height to the exact LinkedIn origin.
+The [receiver](../src/ui/panel-message.ts) checks frame window, URL, extension
+origin, exact message shape and integer range (1 to 8192 CSS pixels). No
+settings command passes through the parent. On browsers without moveBefore,
+changing parents can reload the frame and discard uncommitted text.
+
+The panel host uses the site adapter for rail placement, floats if no rail
+exists and uses a collapsed control at widths up to 600px or heights below
+350px. Compact display never saves over desktop geometry.
+See [host checks](ai/tasks/31-settings-hosts.md).
 
 ### Boundary enforcement
 

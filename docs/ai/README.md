@@ -131,3 +131,5 @@ Firefox or Safari extension.
 When a later issue changes build entrypoints or test commands, update the profile,
 its self-tests, agent code map and this guide in the same PR. Keep policies in the
 architecture/release docs; link them here instead of creating competing copies.
+
+For settings changes, check [both hosts and compact layout](tasks/31-settings-hosts.md).

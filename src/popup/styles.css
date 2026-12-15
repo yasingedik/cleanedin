@@ -37,12 +37,12 @@ body {
 }
 
 html[data-cleanedin-popup-mode='standalone'] body {
-  min-width: 360px;
   width: 360px;
+  max-width: 100vw;
 }
 
 html[data-cleanedin-popup-mode='standalone'] .popup {
-  width: 360px;
+  width: 100%;
   max-width: 360px;
 }
 
@@ -253,7 +253,7 @@ button:hover {
   position: relative;
   width: 64px;
   min-width: 64px;
-  height: 22px;
+  height: 30px;
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
@@ -268,7 +268,7 @@ button:hover {
 .action-switch::before {
   content: '';
   position: absolute;
-  top: 3px;
+  top: calc(50% - 7px);
   left: 3px;
   width: 14px;
   height: 14px;
@@ -294,7 +294,7 @@ button:hover {
 
 .action-switch.action-hide {
   border-color: #cf5566;
-  background: #e85a6a;
+  background: #b52339;
   color: #fff;
   justify-content: flex-start;
 }
@@ -379,5 +379,35 @@ button:hover {
   .donation-links,
   .category-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+.popup :focus-visible {
+  outline: 3px solid #0758ab;
+  outline-offset: 1px;
+}
+
+.popup :is(.category-label, h3, .donation-text) {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.popup :is(summary, label.row, button, .donation-link, input[type='number']) {
+  min-height: 30px;
+}
+
+@media (pointer: coarse), (max-width: 340px) {
+  .popup :is(summary, label.row, button, .donation-link, input[type='number']) {
+    min-height: 44px;
+  }
+
+  .popup :is(textarea, input[type='number']) {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 260px) {
+  .popup .row-center {
+    flex-wrap: wrap;
   }
 }

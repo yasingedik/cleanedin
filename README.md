@@ -25,6 +25,12 @@ CleanedIn is a Manifest V3 extension that filters LinkedIn feed noise with compa
 
 ## Troubleshooting the feed
 
+On a narrow screen, select **Open** to expand CleanedIn Options and **Close**
+to return to the feed. On desktop, drag the header or focus it and use the
+arrow keys to move the panel. Use the bottom corner or focus the resize
+control and press the arrow keys to change its size. Select **Dock** to
+return to the sidebar when available. Compact mode keeps your desktop layout.
+
 Open the CleanedIn Options panel on LinkedIn. **Feed detected** means CleanedIn
 recognizes the posts, even if none match your filters. If the panel reports
 limited filtering or no posts, use **Download report** to save
@@ -122,12 +128,12 @@ Release steps are documented in `docs/release-checklist.md`.
 - `entrypoints/`: WXT content script, service worker and popup document
 - `wxt.config.ts` and `manifest.json`: MV3 build settings and shared extension metadata
 - `src/application/`: tab navigation, route lifecycle, scheduling, tracking and diagnostics
-- `src/content/`: feed session, extraction orchestration and panel layout
-- `src/ui/`: post visibility, hidden badges, temporary reveals and feed status
+- `src/content/`: feed session, extraction orchestration and panel wiring
+- `src/ui/`: shared settings controls, panel layout, post visibility, badges, reveals and feed status
 - `src/sites/linkedin/`: feed discovery, scoped DOM observations, post identity and panel placement
 - `src/core/`: generic text, time and decision helpers
 - `src/features/linkedin/`: metadata, category rules, evidence, filter predicates and typed reasons
-- `src/popup/`: popup UI and field edits
+- `src/popup/`: toolbar startup and embedded sizing
 - `src/platform/`: extension API contracts and WXT implementation
 - `src/settings/`: schema, migrations, import/export, serialized updates, storage and panel preferences
 - `src/shared/`: shared types and compatibility exports
