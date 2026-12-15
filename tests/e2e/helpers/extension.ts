@@ -79,11 +79,12 @@ function buildTestExtensionDir(allowLocalhost: boolean): {
   };
 }
 
-export async function launchExtensionSession({ allowLocalhost = true } = {}): Promise<ExtensionSession> {
+export async function launchExtensionSession({ allowLocalhost = true, hasTouch = false } = {}): Promise<ExtensionSession> {
   const { extensionPath, userDataDir, popupPath, cleanup } = buildTestExtensionDir(allowLocalhost);
 
   const launch = () => chromium.launchPersistentContext(userDataDir, {
     headless: false,
+    hasTouch,
     args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`]
   });
 

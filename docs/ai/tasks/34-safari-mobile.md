@@ -9,7 +9,7 @@ still needs an interactive check. No signing, publishing or native LinkedIn app.
 | --- | --- | --- |
 | Actual Safari extension testing is recorded for iPhone and iPad with OS/browser versions. | Xcode, simulator installation records, enabled Safari checks | Interactive testing pending |
 | Filtering, Show once, settings changes and import/export or their documented supported UI paths work. | Installed Chromium touch regression and Safari checklist | Safari pending |
-| No desktop rail or drag/resize assumption makes controls unusable on mobile. | Shared compact panel, portrait and landscape tests | Test in CI |
+| No desktop rail or drag/resize assumption makes controls unusable on mobile. | Shared compact panel, portrait and landscape tests | tests/e2e/touch-panel.spec.ts; interactive Safari pending |
 | Mobile DOM changes are isolated in LinkedIn layout variants, not browser copies of the core. | Reuse existing LinkedIn adapter, no speculative selectors | No authenticated mobile DOM available |
 | Touch, orientation changes, resume and granted/revoked site access pass the release smoke checklist. | Interactive iPhone and iPad procedures | Pending both |
 

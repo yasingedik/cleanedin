@@ -1,0 +1,72 @@
+import { readFileSync } from 'node:fs';
+import { expect, test } from '@playwright/test';
+import { launchExtensionSession } from './helpers/extension';
+
+// Shared touch interaction regression. This is not Safari or captured mobile markup.
+test('touch controls stay compact across rotation, resume and tablet sizes', async () => {
+  const session = await launchExtensionSession({ allowLocalhost: false, hasTouch: true });
+  try {
+    const { context } = session;
+    const body = readFileSync('tests/e2e/fixtures/feed.html', 'utf8');
+    await context.route('https://www.linkedin.com/**', (route) => route.fulfill({ contentType: 'text/html', body }));
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('https://www.linkedin.com/feed/');
+    const host = page.locator('#cleanedin-floating-options');
+    const frame = host.frameLocator('iframe');
+    const open = host.getByRole('button', { name: 'Open', exact: true });
+    const close = host.getByRole('button', { name: 'Close', exact: true });
+    const reveal = page.getByRole('button', { name: 'Show once' });
+    const video = frame.locator('button[data-category="video"]');
+    await expect(page.locator('#post-ad')).toBeHidden();
+    await expect(reveal).toBeVisible();
+    expect(await reveal.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    await reveal.tap();
+    await expect(page.locator('#post-ad')).toBeVisible();
+    await open.tap();
+    await video.tap();
+    await expect(page.locator('#post-video')).toBeHidden();
+    for (const [width, height] of [
+      [844, 390],
+      [820, 1180],
+      [1180, 820],
+      [390, 844]
+    ]) {
+      await page.setViewportSize({ width, height });
+      await expect(host).toHaveAttribute('data-mount', 'compact');
+      await expect(host).toBeInViewport({ ratio: 1 });
+      await expect(host.locator('.cleanedin-floating-options__resize-handle')).toBeHidden();
+      await expect(close).toBeVisible();
+      await expect(video).toHaveText('Hide');
+    }
+    await close.tap();
+    await page.evaluate(() => document.dispatchEvent(new Event('resume')));
+    await expect(host).toHaveCount(1);
+    await expect(page.locator('#post-ad')).toBeVisible();
+    await page.reload();
+    await expect(page.locator('#post-video')).toBeHidden();
+    await open.tap();
+    await expect(video).toHaveText('Hide');
+    await frame.locator('details[data-section-key="data"] summary').tap();
+    const download = page.waitForEvent('download');
+    await frame.locator('#exportBtn').tap();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe('cleanedin-settings.json');
+    await video.tap();
+    await expect(page.locator('#post-video')).toBeVisible();
+    const picker = page.waitForEvent('filechooser');
+    await frame.locator('#importBtn').tap();
+    await (
+      await picker
+    ).setFiles({
+      name: file.suggestedFilename(),
+      mimeType: 'application/json',
+      buffer: readFileSync(await file.path())
+    });
+    await expect(page.locator('#post-video')).toBeHidden();
+    await close.tap();
+    await expect(open).toBeVisible();
+  } finally {
+    await session.close();
+  }
+});

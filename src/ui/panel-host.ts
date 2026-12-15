@@ -353,18 +353,15 @@ export function createPanelHost(rail: RailAdapter) {
       },
       { signal }
     );
-    window.addEventListener(
-      'resize',
-      () => {
-        if (panel.isConnected) layout(panel, preferences);
-      },
-      { signal }
-    );
+    const relayout = () => {
+      if (panel.isConnected) layout(panel, preferences);
+    };
+    window.addEventListener('resize', relayout, { signal });
+    window.matchMedia?.('(pointer: coarse)').addEventListener('change', relayout, { signal });
 
     // Keyboard alternatives to dragging the title and resize grip.
     header.tabIndex = 0;
     header.setAttribute('role', 'group');
-    header.setAttribute('aria-label', 'Move options panel with arrow keys');
     const adjust = (event: KeyboardEvent, resize: boolean) => {
       if (panel.dataset.mount === 'compact' || event.target !== event.currentTarget) return;
       const dx = event.key === 'ArrowLeft' ? -16 : event.key === 'ArrowRight' ? 16 : 0;
@@ -618,9 +615,13 @@ export function createPanelHost(rail: RailAdapter) {
   }
 
   function layout(panel: HTMLElement, preferences: PageStorage) {
-    const compact = window.innerWidth <= 600 || window.innerHeight < 350;
+    // A landscape phone or a tablet may have a desktop-sized viewport
+    // but still rely on touch. Never require dragging to reach settings.
+    const compact =
+      window.innerWidth <= 600 || window.innerHeight < 350 || window.matchMedia?.('(pointer: coarse)').matches;
     const header = panel.querySelector<HTMLElement>('.cleanedin-floating-options__header')!;
     header.tabIndex = compact ? -1 : 0;
+    header.setAttribute('aria-label', compact ? 'Options panel' : 'Move options panel with arrow keys');
     if (compact) {
       panel.dataset.mount = 'compact';
       clearPanelInlineLayoutStyles(panel);

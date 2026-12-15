@@ -1,7 +1,7 @@
 # Safari desktop development build
 
 Target: Safari 18 on macOS 15 and later. Minimum and current versions need
-separate runtime evidence. No iOS package or App Store submission here.
+separate runtime evidence. For [iPhone and iPad](mobile.md) use the separate Simulator build. No App Store submission here.
 
 Use [Apple's Xcode packager](https://developer.apple.com/documentation/safariservices/packaging-a-web-extension-for-safari)
 so CI and a developer Mac can inspect the same host and embedded extension

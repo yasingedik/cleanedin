@@ -73,6 +73,8 @@ The quick profile also builds and checks Firefox. For installed Firefox validati
 
 Quick and full check the Safari web bundle. Use [Safari packaging and live checks](distribution/safari/README.md) on macOS.
 
+For [mobile Safari](distribution/safari/mobile.md) run `npm run package:safari:ios -- --simulate` on a Mac with iPhone and iPad simulator configurations.
+
 Run focused checks while editing, then the relevant profile on the final changes.
 Read `.ai/reports/<profile>.json`; a failed, interrupted or skipped check is not a
 pass. Report exact commands, source revision, results and blockers. A green quick

@@ -7,7 +7,7 @@ async function main(): Promise<void> {
   if (import.meta.env.BROWSER === 'safari' && window.top === window) {
     const help = document.createElement('p');
     help.textContent =
-      'No filtering? In Safari Settings → Extensions, allow CleanedIn on www.linkedin.com, then reload the feed. Settings stay on this device.';
+      'No filtering? Open Extensions in Safari, enable CleanedIn and allow www.linkedin.com. Reload the feed. Settings stay on this device.';
     document.querySelector('.hero')?.append(help);
   }
   const platform = createWebExtension();
