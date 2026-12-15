@@ -23,3 +23,10 @@ Use Xcode packaging and macOS CI, with separate interactive validation.
 Do not equate successful packaging, registration or synthetic tests with
 an enabled Safari extension. See the PR against develop/modular-extension
 for revision, CI evidence and remaining checks.
+
+Xcode 16.4 did not expose the newer tool name. The macOS job now selects
+Xcode 26.3. Its development app built and registered with PluginKit on
+macOS 15.8.3, but the packager flagged the redundant persistent key.
+Omit it for MV3 and verify background.scripts without a service worker.
+See the PR for the final job and artifact. A Mac tester must still follow
+[the live procedure](../../../distribution/safari/README.md) before closure.

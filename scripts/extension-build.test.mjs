@@ -37,7 +37,7 @@ test('MV3 preserves the store metadata, icons and storage access', () => {
 
 test('background and distribution metadata match the target', () => {
   if (target === 'safari') {
-    assert.deepEqual(manifest.background, { scripts: ['background.js'], persistent: false });
+    assert.deepEqual(manifest.background, { scripts: ['background.js'] });
     assert.equal(manifest.browser_specific_settings, undefined);
   } else if (target === 'firefox') {
     // MV3 scripts are nonpersistent by default. No service worker fallback.
