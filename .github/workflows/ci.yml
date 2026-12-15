@@ -30,3 +30,24 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 14
+
+  firefox:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run build:firefox
+      - run: npm run test:build:firefox
+      - name: Install and exercise the Firefox add-on
+        run: npm run test:firefox
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firefox-unsigned-${{ github.sha }}
+          path: .output/cleanedin-firefox.zip
+          if-no-files-found: error
+          retention-days: 14

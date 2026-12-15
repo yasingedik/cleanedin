@@ -1,4 +1,4 @@
-# Local Browser Testing (Chrome + Edge)
+# Local Browser Testing (Chrome, Edge and Firefox)
 
 This guide shows how to run CleanedIn in your own browser using an unpacked extension.
 
@@ -78,3 +78,38 @@ Use `npm run build` and load `dist/` for acceptance tests.
   - Refresh the LinkedIn feed tab after reloading extension.
 - Extension not loading:
   - Ensure you selected `dist/` (not project root).
+
+## Firefox desktop MV3 candidate
+
+Target Firefox 128 and later on desktop. The floor is a compatibility target;
+check the PR for the exact tested version. Current stable, ESR and minimum
+version validation are distinct. Firefox Android and iOS are outside this target.
+
+1. Use Node 24 and run `npm ci`, `npm run build:firefox` and
+   `npm run test:build:firefox`. Use `.output/cleanedin-firefox.zip` or
+   `.output/firefox-mv3/manifest.json`, never Chromium's dist directory.
+2. In a test profile open `about:debugging#/runtime/this-firefox`, select
+   **Load Temporary Add-on** and choose the zip. Confirm the ID
+   `cleanedin@yasingedik.github.io`. Allow access to www.linkedin.com in
+   the extension permissions if needed. Reload existing tabs after install.
+   The temporary install ends on browser exit. This is not a signed release.
+3. For automation use current desktop Firefox, geckodriver 0.36+ supporting
+   --allow-system-access, and OpenSSL on PATH (CI: ubuntu-24.04).
+   Run `npm run test:firefox` after building. This uses a fresh headless
+   profile, a loopback fixture proxy and an ephemeral test certificate.
+   The driver installs the unmodified archive and uses privileged Firefox
+   inspection only to locate the popup and stop/check the event page. The
+   popup document opens in a tab. The embedded frame runs inside the feed.
+   Neither a real account nor a live LinkedIn connection is used.
+
+### Live acceptance record for #32 (pending)
+
+Use the same tested archive in a current, signed-in Firefox desktop test profile.
+Open the toolbar popup itself, confirm the controls load and record initial
+settings. Visit Jobs, navigate to the home feed and scroll for new posts.
+Check a promoted card is hidden, use Show once and verify it returns. Toggle
+an applicable category in the popup and confirm the panel and posts update.
+Reverse it in the panel. Leave and return, reload and verify the saved choice.
+Restore the original settings. Record under #32: date, OS, Firefox version,
+commit, archive SHA256, site permission, results for each step and any missing
+post type as unverified. Do not attach feed contents, names or cookies.
