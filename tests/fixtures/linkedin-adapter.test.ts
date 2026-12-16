@@ -111,3 +111,42 @@ describe('LinkedIn markup variants', () => {
     expect(findPostTargets(document).map(({ featureRoot }) => featureRoot)).toEqual([root]);
   });
 });
+
+describe('classifier boundaries across feed variants', () => {
+  it.each([
+    ['download', 'Download'],
+    ['read_more', 'Read more'],
+    ['add_comment', 'Add comment'],
+    ['load-more', 'Load more']
+  ])('does not mistake %s for a paid promotion', (control, label) => {
+    document.body.innerHTML = `<article><button data-control-name="${control}">${label}</button></article>`;
+    const post = features(element('article'));
+    expect(post.facts.labels).not.toContain('ad');
+    expect(evaluate(post, settings()).hide).toBe(false);
+  });
+
+  it.each([
+    '<div role="article"><button data-control-name="feed-ad-menu">More</button></div>',
+    '<div data-view-name="feed-full-update"><span data-view-tracking-scope="SPONSORED_UPDATE_SERVED"></span></div>',
+    '<li role="listitem"><header><span>Pro</span><span>moted</span></header></li>'
+  ])('keeps ad signals on alternate card layouts: %s', (markup) => {
+    document.body.innerHTML = markup;
+    const post = features(element('body > *'));
+    expect(post.classification.evidence.ad?.length).toBeGreaterThan(0);
+    expect(evaluate(post, settings()).primaryReason).toEqual({ kind: 'category_match', category: 'ad' });
+  });
+
+  it.each(['quoted-content', 'reshared-content', 'comment-body'])('ignores %s recommendations and paid media', (section) => {
+    document.body.innerHTML = `<article><header>Project notes</header><div data-view-name="${section}">
+      <header>Feed post Recommended for you</header><video data-sponsored-update="true"></video>
+      <a href="https://example.org/sample">Read</a></div></article>`;
+    expect(features(element('article')).facts.labels).toEqual([]);
+  });
+
+  it('recognizes a split recommendation heading but not the same words in commentary', () => {
+    document.body.innerHTML = `<article><header>Feed post <span>Jobs recommended</span> for you</header></article>
+      <article><p data-testid="expandable-text-box">Feed post Jobs recommended for you</p></article>`;
+    expect(features(element('article')).classification.evidence.recommendation).toEqual(['lead']);
+    expect(features(element('article:last-child')).facts.labels).toEqual([]);
+  });
+});

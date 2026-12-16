@@ -25,10 +25,19 @@ test('unpacked 0.1.12 preferences and identity survive a same-path Chromium upgr
     args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension]
   });
   async function open(browser: BrowserContext, path: string) {
-    const worker = browser.serviceWorkers()[0] ?? await browser.waitForEvent('serviceworker');
+    // Chromium can first restore the old module worker from the saved profile.
+    // Do not send edits until this version's own worker has activated.
+    const script = path === 'popup.html' ? '/settings-worker.js' : '/background.js';
+    const worker = browser.serviceWorkers().find(w => new URL(w.url()).pathname === script)
+      ?? await browser.waitForEvent('serviceworker', w => new URL(w.url()).pathname === script);
     const id = new URL(worker.url()).host;
     const page = await browser.newPage();
     await page.goto('chrome-extension://' + id + '/' + path);
+    await page.waitForFunction(async (script) => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      return registration?.active?.state === 'activated' &&
+        new URL(registration.active.scriptURL).pathname === script;
+    }, script, { timeout: 15000 });
     const info = await page.evaluate(() => ({ id: chrome.runtime.id, version: chrome.runtime.getManifest().version }));
     return { page, info };
   }
@@ -82,6 +91,7 @@ test('unpacked 0.1.12 preferences and identity survive a same-path Chromium upgr
     await expect(feed.locator('#post-unknown')).toHaveClass(/cleanedin-hidden/);
     await current.page.bringToFront();
     await current.page.locator(video).click();
+    await expect(current.page.locator(video)).toHaveText('Show');
     await expect(current.page.getByRole('status')).toHaveText('Saved');
     expect(await snapshot(current.page)).toMatchObject({ sync: { categoryActions: { video: 'show' } } });
     await expect(feed.locator('#post-video')).toBeVisible();

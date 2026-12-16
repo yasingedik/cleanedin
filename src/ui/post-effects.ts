@@ -177,7 +177,7 @@ export class PostEffects {
     if (options.showBadgeOnHidden) {
       const owner = card;
       card.badge ??= createHiddenBadge(root, id, () => this.reveal(root, owner));
-      card.badge.update(post.facts, decision);
+      card.badge.update(post.facts, decision, Boolean(debug));
     } else {
       clearBadge(card);
     }

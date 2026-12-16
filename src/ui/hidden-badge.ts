@@ -1,4 +1,4 @@
-import type { PostDecision, PostFacts } from '../features/linkedin/types';
+import type { DecisionReason, PostDecision, PostFacts } from '../features/linkedin/types';
 
 export type BadgeFacts = Pick<PostFacts, 'actorNames' | 'connectionLevel'>;
 
@@ -129,6 +129,20 @@ function badgeText(post: BadgeFacts, { primaryReason: reason }: PostDecision): s
   }
 }
 
+// This disclosure lives in page DOM. Never copy free text, names, list
+// entries or configured thresholds into the additional explanation.
+function ruleLabel(reason: DecisionReason): string {
+  switch (reason.kind) {
+    case 'category_match': return 'Category: ' + CATEGORY_BADGE_LABELS[reason.category];
+    case 'include_keyword_miss': return 'No included keyword found';
+    case 'exclude_keyword_match': return 'Excluded keyword found';
+    case 'hidden_name_match': return 'Hidden name found';
+    case 'connection_level_match': return 'Connection level';
+    case 'profile_type_match': return 'Profile type';
+    case 'age_exceeded': return 'Older than the age limit';
+  }
+}
+
 export function createHiddenBadge(root: HTMLElement, postId: string, reveal: () => void) {
   const doc = root.ownerDocument;
   const element = doc.createElement('div');
@@ -140,19 +154,63 @@ export function createHiddenBadge(root: HTMLElement, postId: string, reveal: () 
   const button = doc.createElement('button');
   button.type = 'button';
   button.textContent = 'Show once';
-  button.addEventListener('click', reveal);
-  element.append(text, button);
+  const description = doc.createElement('div');
+  description.append(text);
+  let disclosure: { details: HTMLDetailsElement; list: HTMLOListElement } | undefined;
+  function explain(decision: PostDecision, debug: boolean) {
+    if (!debug) {
+      if (disclosure?.details.contains(doc.activeElement)) button.focus({ preventScroll: true });
+      disclosure?.details.remove();
+      disclosure = undefined;
+      return;
+    }
+    if (!disclosure) {
+      const details = doc.createElement('details');
+      const summary = doc.createElement('summary');
+      summary.textContent = 'Why hidden?';
+      const list = doc.createElement('ol');
+      details.append(summary, list);
+      description.append(details);
+      disclosure = { details, list };
+    }
+    const { list } = disclosure;
+    const labels = decision.reasons.map(ruleLabel);
+    if (list.childElementCount === labels.length &&
+        labels.every((label, i) => list.children[i].textContent === label)) return;
+    list.replaceChildren(...labels.map((label) => {
+      const item = doc.createElement('li');
+      item.textContent = label;
+      return item;
+    }));
+  }
+
+  function showOnce() {
+    const focused = doc.activeElement === button;
+    reveal();
+    if (!focused || element.isConnected || !root.isConnected) return;
+    // Continue keyboard navigation inside the post without changing its tab order.
+    const target = root.querySelector<HTMLElement>(
+      'a[href], button:not(:disabled), input:not(:disabled):not([type=hidden]), [tabindex="0"]'
+    );
+    (target ?? root).focus({ preventScroll: true });
+  }
+  button.addEventListener('click', showOnce);
+  element.append(description, button);
 
   return {
-    update(facts: BadgeFacts, decision: PostDecision) {
+    update(facts: BadgeFacts, decision: PostDecision, debug: boolean) {
+      explain(decision, debug);
       const label = badgeText(facts, decision);
       const tone = getBadgeTone(decision);
-      if (text.textContent !== label) text.textContent = label;
+      if (text.textContent !== label) {
+        text.textContent = label;
+        button.setAttribute('aria-description', label);
+      }
       if (element.dataset.cleanedinTone !== tone) element.dataset.cleanedinTone = tone;
       if (root.previousElementSibling !== element) root.before(element);
     },
     dispose() {
-      button.removeEventListener('click', reveal);
+      button.removeEventListener('click', showOnce);
       element.remove();
     }
   };

@@ -48,7 +48,6 @@ const AD = [
   '[aria-label*="Promoted"]'
 ].join(', ');
 const PROMOTED = [
-  '[data-control-name*="ad"]',
   '[data-test-id*="promoted"]',
   '[data-view-tracking-scope*="PROMOTED"]',
   '[data-view-name*="promoted"]',
@@ -149,7 +148,10 @@ export function observePost(scope: PostScope, fallback = false): PostObservation
     markers: {
       explicitAd,
       sponsored: explicitAd || marker(AD),
-      promoted: marker(PROMOTED),
+      // Match a control token, not the letters in download, read_more or add.
+      promoted: marker(PROMOTED) || [root, ...metadata('[data-control-name]')].some((node) =>
+        /(?:^|[^a-z0-9])ads?(?:$|[^a-z0-9])/i.test(node.getAttribute('data-control-name') ?? '')
+      ),
       suggested: marker('[data-test-id*="suggested"], [data-view-name*="suggest"]'),
       recommendationModule: marker(MODULE),
       reshare: marker('[data-urn*="reshare"], [data-test-id*="reshare"], a[href*="reshare"]'),

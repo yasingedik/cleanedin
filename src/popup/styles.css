@@ -214,7 +214,7 @@ h3 {
 textarea,
 input[type='number'] {
   width: 100%;
-  border: 1px solid #b9cbde;
+  border: 1px solid #637a94;
   border-radius: 6px;
   padding: 5px 6px;
   font: inherit;
@@ -274,26 +274,28 @@ button:hover {
   height: 14px;
   border-radius: 50%;
   background: #ffffff;
+  border: 1px solid #63758a;
+  box-sizing: border-box;
   box-shadow: 0 1px 2px rgba(15, 30, 48, 0.25);
   transition: transform 140ms ease;
 }
 
 .action-switch.action-off {
-  border-color: #adb8c5;
+  border-color: #63758a;
   background: #e6ebf1;
   color: #2f3c4d;
   justify-content: flex-end;
 }
 
 .action-switch.action-show {
-  border-color: #adb8c5;
+  border-color: #63758a;
   background: #e6ebf1;
   color: #2f3c4d;
   justify-content: flex-end;
 }
 
 .action-switch.action-hide {
-  border-color: #cf5566;
+  border-color: #94172a;
   background: #b52339;
   color: #fff;
   justify-content: flex-start;
