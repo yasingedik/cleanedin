@@ -41,7 +41,13 @@ function subscribe<T>(
   let active = true;
   return () => {
     if (!active) return;
-    event.removeListener(listener);
+    try {
+      event.removeListener(listener);
+    } catch (error) {
+      // Firefox can invalidate the event wrapper before pagehide fires.
+      // A dead event has no remaining listener to detach. Surface other errors.
+      if (!(error instanceof TypeError && error.message === "can't access dead object")) throw error;
+    }
     active = false;
   };
 }

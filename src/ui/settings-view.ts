@@ -122,12 +122,8 @@ export async function mountSettingsView(
   }
 
   function setStatus(text: string): void {
-    status.textContent = text;
-    window.setTimeout(() => {
-      if (!signal.aborted && status.textContent === text) {
-        status.textContent = '';
-      }
-    }, 1500);
+    // Keep the result available to assistive technology until the next action.
+    if (!signal.aborted) status.textContent = text;
   }
 
   function setActionSwitch(button: HTMLButtonElement, action: AnyAction): void {
@@ -416,8 +412,11 @@ export async function mountSettingsView(
     async () => {
       let exported: string;
       try {
+        setStatus('');
         exported = await exportSettings();
+        if (signal.aborted) return;
       } catch {
+        if (signal.aborted) return;
         console.error('[cleanedin] Could not read settings for export.');
         setStatus('Export failed. Check extension storage and retry.');
         return;

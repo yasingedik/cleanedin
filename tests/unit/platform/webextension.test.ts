@@ -133,3 +133,15 @@ it('handles async replies, rejects missing acknowledgements and disposes the rec
   expect(fakeBrowser.runtime.onMessage.hasListeners()).toBe(false);
   await expect(messaging.send('ping')).rejects.toThrow('runtime.sendMessage');
 });
+
+it('tolerates only an already destroyed Firefox event during disposal', () => {
+  const platform = createWebExtension(fakeBrowser);
+  const stop = platform.storage.subscribe(vi.fn());
+  const remove = vi.spyOn(fakeBrowser.storage.onChanged, 'removeListener');
+  remove.mockImplementationOnce(() => { throw new TypeError('unexpected failure'); });
+  expect(stop).toThrow('unexpected failure');
+  remove.mockImplementationOnce(() => { throw new TypeError("can't access dead object"); });
+  stop();
+  stop();
+  expect(remove).toHaveBeenCalledTimes(2);
+});

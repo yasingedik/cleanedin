@@ -46,12 +46,14 @@ export async function createSettingsModel(
         failed = {};
       } catch {
         failed = patch;
+        if (signal.aborted) return;
         console.error('[cleanedin] Failed to save settings.');
         setStatus('Save failed. Check extension storage and retry.');
         return;
       } finally {
         pending.shift();
       }
+      if (signal.aborted) return;
       if (request === revision) setStatus('Saved');
       await watch.refresh().catch(() => undefined);
     });
@@ -64,9 +66,11 @@ export async function createSettingsModel(
       try {
         await settings.importSettings(await file.text());
         failed = {};
+        if (signal.aborted) return;
         if (request === revision) setStatus('Imported');
         await watch.refresh().catch(() => undefined);
       } catch (error) {
+        if (signal.aborted) return;
         setStatus(
           error instanceof SyntaxError ? 'Invalid settings file' : 'Import failed. Check extension storage and retry.'
         );

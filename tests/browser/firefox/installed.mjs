@@ -98,13 +98,13 @@ try {
   const driver = await launch(proxy.port);
   try {
     await exercise(driver);
-    const { browserVersion, platformName } = driver;
-    writeFileSync('.output/firefox-evidence.json', JSON.stringify({
-      id, browserVersion, platformName, sha256, fixture: 'synthetic', installedSmoke: 'passed'
-    }, null, 2) + '\n');
   } finally {
     await driver.close();
   }
+  const { browserVersion, platformName } = driver;
+  writeFileSync('.output/firefox-evidence.json', JSON.stringify({
+    id, browserVersion, platformName, sha256, fixture: 'synthetic', installedSmoke: 'passed'
+  }, null, 2) + '\n');
 } finally {
   proxy.close();
 }

@@ -19,7 +19,7 @@ test('popup and panel keep separate edits and the feed keeps filtering across wo
     const video = 'button[data-category="video"]';
     await expect(panel.locator(video)).toHaveText('Show');
     await expect(popup.locator(ad)).toHaveText('Hide');
-    // Each status expires independently. Observe both while the writes run.
+    // Exercise both edits concurrently and require an acknowledgement from each UI.
     await Promise.all([
       expect(popup.locator('#status')).toHaveText('Saved'),
       expect(panel.locator('#status')).toHaveText('Saved'),

@@ -80,10 +80,9 @@ test('unpacked 0.1.12 preferences and identity survive a same-path Chromium upgr
     await feed.goto('https://www.linkedin.com/feed/');
     await expect(feed.locator('#post-video')).toHaveClass(/cleanedin-hidden/);
     await expect(feed.locator('#post-unknown')).toHaveClass(/cleanedin-hidden/);
-    await Promise.all([
-      expect(current.page.locator('#status')).toHaveText('Saved'),
-      current.page.locator(video).click()
-    ]);
+    await current.page.bringToFront();
+    await current.page.locator(video).click();
+    await expect(current.page.getByRole('status')).toHaveText('Saved');
     expect(await snapshot(current.page)).toMatchObject({ sync: { categoryActions: { video: 'show' } } });
     await expect(feed.locator('#post-video')).toBeVisible();
     await expect(feed.locator('#post-unknown')).toBeHidden();
