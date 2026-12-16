@@ -29,6 +29,8 @@
     "ai:doctor": "node scripts/ai-harness.mjs doctor",
     "ai:check": "node scripts/ai-harness.mjs check",
     "test:harness": "node --test scripts/ai-harness.test.mjs",
+    "test:candidate": "node --test scripts/candidate.test.mjs",
+    "package:candidate": "node scripts/package-candidate.mjs",
     "build": "node scripts/build.mjs",
     "build:safari": "wxt build -b safari --mv3",
     "test:build:safari": "node scripts/extension-build.test.mjs safari",
@@ -56,6 +58,7 @@
     "release:major": "node scripts/release.mjs major"
   },
   "devDependencies": {
+    "@aklinker1/zero-zip": "1.0.1",
     "@playwright/test": "^1.60.0",
     "@types/chrome": "^0.1.42",
     "@types/jsdom": "^28.0.3",

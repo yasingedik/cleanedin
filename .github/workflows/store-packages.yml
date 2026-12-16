@@ -3,49 +3,23 @@ name: store-packages
 on:
   workflow_dispatch:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
 
 permissions:
   contents: read
 
 jobs:
-  package:
-    runs-on: ubuntu-latest
+  source:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
-
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '24'
-          cache: 'npm'
-
-      - run: npm ci
-      - run: npm run build
-
-      - name: Read extension version
-        id: version
-        run: echo "value=$(jq -r '.version' manifest.json)" >> "$GITHUB_OUTPUT"
-
-      - name: Build store zip packages
+      - name: Require the version tag to point at the approved main revision
+        if: github.event_name == 'push'
         run: |
-          mkdir -p artifacts
-          cp -R dist artifacts/cleanedin-chrome
-          cp -R dist artifacts/cleanedin-edge
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/tags/v$(jq -er .version package.json)"
+          test "$GITHUB_SHA" = "$(git ls-remote origin refs/heads/main | cut -f1)"
 
-          (
-            cd artifacts/cleanedin-chrome
-            zip -r "../cleanedin-chrome-v${{ steps.version.outputs.value }}.zip" .
-          )
-
-          (
-            cd artifacts/cleanedin-edge
-            zip -r "../cleanedin-edge-v${{ steps.version.outputs.value }}.zip" .
-          )
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: cleanedin-store-packages-v${{ steps.version.outputs.value }}
-          path: |
-            artifacts/cleanedin-chrome-v${{ steps.version.outputs.value }}.zip
-            artifacts/cleanedin-edge-v${{ steps.version.outputs.value }}.zip
+  package:
+    needs: source
+    uses: ./.github/workflows/ci.yml

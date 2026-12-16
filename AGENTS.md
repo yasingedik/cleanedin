@@ -38,6 +38,7 @@ from the target design; planned modules and browser support do not exist yet.
 | Extension APIs | `src/platform/contracts.ts`, `src/platform/webextension.ts`, `tests/unit/platform/` |
 | Settings commands and background writer | `src/settings/commands.ts`, `src/settings/patch.ts`, `tests/e2e/settings-writer.spec.ts` |
 | Preferences and migrations | `src/settings/schema.ts`, `repository.ts`, `import-export.ts`, `panel-preferences.ts` |
+| Candidate packages and evidence | `scripts/package-candidate.mjs`, `scripts/complete-candidate.mjs`, `docs/release-checklist.md`, `.github/workflows/ci.yml` |
 | Tests and builds | `tests/`, `wxt.config.ts`, `scripts/build.mjs`, `vitest.config.ts`, `playwright.config.ts` |
 
 ## Architecture and behavior

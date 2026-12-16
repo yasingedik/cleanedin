@@ -82,7 +82,7 @@ export async function launch(port) {
         await request('/moz/context', { context: 'content' });
       }
     }
-    return { request, run, chrome, close };
+    return { request, run, chrome, close, browserVersion, platformName };
   } catch (error) {
     await close();
     throw error;

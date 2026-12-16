@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { archive } from './web-archive.mjs';
+import {
+  checksums,
+  filename,
+  listings,
+  targets,
+  verify,
+  verifyRun
+} from './candidate.mjs';
+
+const version = '1.2.3';
+const revision = 'a'.repeat(40);
+const expected = { version, revision, runId: '123', attempt: '1' };
+function temporary(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'candidate-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test('archive is deterministic and rejects unexpected files and embedded key markers', async (t) => {
+  const dir = temporary(t);
+  cpSync('dist', dir, { recursive: true });
+  assert.ok((await archive(dir)).equals(await archive('dist')));
+  writeFileSync(join(dir, '.env'), 'synthetic');
+  await assert.rejects(archive(dir), /Unexpected browser file set/);
+  rmSync(join(dir, '.env'));
+  writeFileSync(join(dir, 'background.js'), '-----BEGIN PRIVATE KEY-----');
+  await assert.rejects(archive(dir), /Credential marker/);
+});
+
+test('a partial, modified or stale candidate cannot be promoted', (t) => {
+  const dir = temporary(t);
+  const files = targets.map((target) => filename(target, version));
+  for (const file of files) writeFileSync(join(dir, file), 'original');
+  const record = {
+    ...expected,
+    listings,
+    dirty: false,
+    sha256: checksums(dir, files)
+  };
+  const save = () =>
+    writeFileSync(join(dir, 'candidate.json'), JSON.stringify(record));
+  save();
+  verify(dir, expected);
+  assert.throws(() => verify(dir, expected, true));
+  assert.throws(() => verify(dir, { ...expected, revision: 'b'.repeat(40) }));
+  assert.throws(() => verify(dir, { ...expected, attempt: '2' }));
+  record.dirty = true;
+  save();
+  assert.throws(() => verify(dir, expected));
+  record.dirty = false;
+  save();
+  writeFileSync(join(dir, files[1]), 'different');
+  assert.throws(() => verify(dir, expected), /checksum mismatch/);
+});
+
+test('publication only accepts the successful release run for this tag and revision', () => {
+  const repo = 'example/repo';
+  const run = {
+    head_repository: { full_name: repo },
+    path: '.github/workflows/store-packages.yml',
+    conclusion: 'success',
+    event: 'push',
+    head_branch: 'v' + version,
+    head_sha: revision
+  };
+  verifyRun(run, repo, revision, version);
+  for (const invalid of [
+    { head_repository: { full_name: 'fork/repo' } },
+    { path: 'ci.yml' },
+    { conclusion: 'failure' },
+    { event: 'pull_request' },
+    { head_branch: 'main' },
+    { head_sha: 'b'.repeat(40) }
+  ]) {
+    assert.throws(() =>
+      verifyRun({ ...run, ...invalid }, repo, revision, version)
+    );
+  }
+});

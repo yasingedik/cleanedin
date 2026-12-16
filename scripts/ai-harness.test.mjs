@@ -47,6 +47,8 @@ test('full validation includes all suites and builds before installed extension 
     'test:build:firefox',
     'build:safari',
     'test:build:safari',
+    'test:candidate',
+    'package:candidate',
     'audit',
     'test:e2e',
     'test:baseline'
@@ -54,6 +56,8 @@ test('full validation includes all suites and builds before installed extension 
     assert.ok(names.includes(name), `missing ${name}`);
   }
   assert.ok(checkPlan('quick', '/npm.cjs').some((step) => step.name === 'typecheck:core'));
+  assert.ok(names.indexOf('test:build:safari') < names.indexOf('package:candidate'));
+  assert.ok(names.indexOf('package:candidate') < names.indexOf('test:e2e'));
   assert.ok(names.indexOf('build') < names.indexOf('test:build'));
   assert.ok(names.indexOf('test:build') < names.indexOf('test:e2e'));
   assert.ok(checkPlan('quick', '/npm.cjs').some((step) => step.name === 'test:build'));

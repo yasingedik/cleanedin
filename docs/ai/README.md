@@ -141,3 +141,9 @@ The macOS job also runs `npm run package:safari:ios -- --simulate`. Its [iPhone/
 Both quick and full build Firefox and run its artifact checks. The separate
 Firefox CI job runs `npm run test:firefox` against the unsigned zip. See
 [setup and live checks](../local-browser-testing.md#firefox-desktop-mv3-candidate).
+
+Quick and full run `test:candidate` and `package:candidate` after the three
+target checks. The local preview under `.output/candidate/` is not release
+evidence. CI verifies the same inputs in Firefox and Apple hosts using
+`--candidate` for Safari. Only the last job combines successful evidence.
+Follow the [release checklist](../release-checklist.md) to verify the bundle.
