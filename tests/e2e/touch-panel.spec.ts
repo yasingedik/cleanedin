@@ -4,14 +4,13 @@ import { launchExtensionSession } from './helpers/extension';
 
 // Shared touch interaction regression. This is not Safari or captured mobile markup.
 test('touch controls stay compact across rotation, resume and tablet sizes', async () => {
-  const session = await launchExtensionSession({ allowLocalhost: false, hasTouch: true });
+  const session = await launchExtensionSession({ allowLocalhost: false, mobile: true });
   try {
     const { context } = session;
     context.setDefaultTimeout(10000);
     const body = readFileSync('tests/e2e/fixtures/feed.html', 'utf8');
     await context.route('https://www.linkedin.com/**', (route) => route.fulfill({ contentType: 'text/html', body }));
     const page = await context.newPage();
-    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('https://www.linkedin.com/feed/');
     const host = page.locator('#cleanedin-floating-options');
     const frame = host.frameLocator('iframe');
@@ -26,11 +25,22 @@ test('touch controls stay compact across rotation, resume and tablet sizes', asy
     await expect(page.locator('#post-ad')).toBeVisible();
     await open.tap();
     await expect(host).toHaveAttribute('data-cleanedin-popup-height', /^[1-9]/);
-    await video.scrollIntoViewIfNeeded();
+    await video.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
     await expect(video).toBeInViewport({ ratio: 1 });
     expect(
       await host.locator('.cleanedin-floating-options__frame-wrap').evaluate((el) => el.scrollTop)
     ).toBeGreaterThan(0);
+    // Check the top-level hit target as well as the iframe's viewport.
+    const box = await video.boundingBox();
+    if (!box) throw new Error('Missing Video control');
+    expect(
+      await host
+        .locator('iframe')
+        .evaluate(
+          (frame, rect) => document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === frame,
+          box
+        )
+    ).toBe(true);
     await video.tap();
     await expect(video).toHaveText('Hide');
     await expect(frame.locator('button[data-category="celebrated"]')).toHaveText('Show');

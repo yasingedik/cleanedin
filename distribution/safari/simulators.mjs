@@ -7,7 +7,9 @@ function sim(...args) {
   return execFileSync('xcrun', ['simctl', ...args], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'inherit'],
-    timeout: 180000
+    // A cold launch on a hosted runner can take longer than three minutes.
+    // Require the process ID even when launch is slow.
+    timeout: args[0] === 'launch' ? 360000 : 180000
   }).trim();
 }
 

@@ -79,12 +79,14 @@ function buildTestExtensionDir(allowLocalhost: boolean): {
   };
 }
 
-export async function launchExtensionSession({ allowLocalhost = true, hasTouch = false } = {}): Promise<ExtensionSession> {
+export async function launchExtensionSession({ allowLocalhost = true, mobile = false } = {}): Promise<ExtensionSession> {
   const { extensionPath, userDataDir, popupPath, cleanup } = buildTestExtensionDir(allowLocalhost);
 
   const launch = () => chromium.launchPersistentContext(userDataDir, {
-    headless: false,
-    hasTouch,
+    // Use full Chromium (extension support), without a desktop window's
+    // minimum width scaling the touch coordinates of a narrow viewport.
+    headless: mobile,
+    ...(mobile && { channel: 'chromium', isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } }),
     args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`]
   });
 
