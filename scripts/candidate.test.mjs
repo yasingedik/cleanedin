@@ -29,7 +29,7 @@ test('archive is deterministic and rejects unexpected files and embedded key mar
   writeFileSync(join(dir, '.env'), 'synthetic');
   await assert.rejects(archive(dir), /Unexpected browser file set/);
   rmSync(join(dir, '.env'));
-  writeFileSync(join(dir, 'background.js'), '-----BEGIN PRIVATE KEY-----');
+  writeFileSync(join(dir, 'settings-worker.js'), '-----BEGIN PRIVATE KEY-----');
   await assert.rejects(archive(dir), /Credential marker/);
 });
 

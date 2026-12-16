@@ -16,6 +16,13 @@ export default defineConfig({
     })
   }),
   hooks: {
+    'entrypoints:resolved'(wxt, entries) {
+      // 0.1.x used a module worker at background.js. Give the new classic
+      // settings writer its own URL so upgrades cannot reuse that registration.
+      if (wxt.config.browser !== 'chrome') return;
+      const writer = entries.find(entry => entry.type === 'background');
+      if (writer) writer.name = 'settings-worker';
+    },
     'build:manifestGenerated'(wxt, generated) {
       if (wxt.config.browser !== 'safari') return;
       // WXT defaults to a worker for non-Firefox MV3. Reuse its emitted

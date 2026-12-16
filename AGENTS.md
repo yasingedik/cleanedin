@@ -67,7 +67,7 @@ Use Node 24 (`.nvmrc`) and `npm ci`. See `docs/ai/README.md` for browser setup.
   Use for documentation-only edits; this does not validate extension behavior.
 - `npm run test:core`: ES-only compile and Node decision and semantic tests without browser setup.
 - `npm run ai:check`: harness checks, lint, types, unit, fixtures, security, WXT build and generated artifact checks.
-- `npm run ai:check -- --full`: all of the above, component performance baseline, production dependency audit and
+- `npm run ai:check -- --full`: all of the above, component performance baseline, full dependency audit and
   installed Chromium extension E2E. CI runs this profile under Xvfb.
 
 The quick profile also builds and checks Firefox. For installed Firefox validation see [the setup guide](docs/local-browser-testing.md#firefox-desktop-mv3-candidate) and `npm run test:firefox`.

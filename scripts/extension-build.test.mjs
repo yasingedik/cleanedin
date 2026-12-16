@@ -57,7 +57,7 @@ test('background and distribution metadata match the target', () => {
       }
     });
   } else {
-    assert.deepEqual(manifest.background, { service_worker: 'background.js' });
+    assert.deepEqual(manifest.background, { service_worker: 'settings-worker.js' });
     assert.equal(manifest.browser_specific_settings, undefined);
   }
 });

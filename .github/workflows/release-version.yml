@@ -4,7 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version number, for example 0.1.11'
+        description: 'Version already reviewed on main, for example 0.2.0'
+        required: true
+        type: string
+      revision:
+        description: 'Full reviewed main commit SHA'
         required: true
         type: string
 
@@ -19,42 +23,27 @@ jobs:
   release:
     runs-on: ubuntu-latest
     env:
+      REVIEWED_REVISION: ${{ inputs.revision }}
       RELEASE_VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: main
+          ref: ${{ github.sha }}
           fetch-depth: 0
           token: ${{ secrets.RELEASE_TOKEN }}
 
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '24'
-          cache: 'npm'
-
-      - name: Validate release input
+      - name: Tag the reviewed main revision without rebuilding or bumping it
         run: |
           set -euo pipefail
-
-          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
-            echo "Run this workflow from the main branch. Current ref: ${GITHUB_REF}"
-            exit 1
-          fi
-
-          if [[ ! "${RELEASE_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Version must be a numeric semver value like 0.1.11."
-            exit 1
-          fi
-
-          if git rev-parse "v${RELEASE_VERSION}" >/dev/null 2>&1; then
-            echo "Tag v${RELEASE_VERSION} already exists."
-            exit 1
-          fi
-
-      - name: Configure release git identity
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-      - name: Release version
-        run: npm run release -- "${RELEASE_VERSION}"
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_SHA" = "$REVIEWED_REVISION"
+          test "$(git rev-parse HEAD)" = "$REVIEWED_REVISION"
+          [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          for file in package.json package-lock.json manifest.json; do
+            test "$(jq -er .version "$file")" = "$RELEASE_VERSION"
+          done
+          test "$(jq -er '.packages[""].version' package-lock.json)" = "$RELEASE_VERSION"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$REVIEWED_REVISION"
+          tag="v$RELEASE_VERSION"
+          git tag "$tag" "$REVIEWED_REVISION"
+          git push origin "refs/tags/$tag"

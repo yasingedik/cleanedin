@@ -4,17 +4,18 @@ Status: accepted implementation contract for [#19](https://github.com/yasingedik
 Release tracker: [#18](https://github.com/yasingedik/cleanedin/issues/18).
 Support, behavior, and completion contract: [modular release scope](modular-release.md).
 
-This document describes the current implementation and the target for the next
-modular release. Target modules are planned, not already implemented. Start with
-folders in one TypeScript repository; separate packages require an actual reuse
-or independent-versioning need.
+The 0.2.0 candidate keeps one TypeScript repository with separate modules
+for browser APIs, LinkedIn markup, rule interpretation and display. See
+[the runtime flow](#current-execution-model) and the
+[release matrix](release-checklist.md#required-matrix). Implemented browser
+targets still require installed and live validation before distribution.
 
 ## Verified baseline
 
-The implementation starts at
+The original implementation was inspected at
 [`99ce53374de3c32702b8f45ded220fe3925e159d`](https://github.com/yasingedik/cleanedin/commit/99ce53374de3c32702b8f45ded220fe3925e159d),
-the `main` head inspected on September 9, 2026. The extension and manifest are
-version **0.1.11**, and the settings schema is **6**. Node **24** is the build/CI
+the `main` head inspected on September 9, 2026. That revision used extension
+version **0.1.11** and settings schema **6**, retained in 0.2.0. Node **24** is the build/CI
 baseline. The earlier review used `4498d2d`; only `package.json` and
 `package-lock.json` changed between those revisions, including Vitest moving to
 5.0.0. New baseline test results belong to [#20](https://github.com/yasingedik/cleanedin/issues/20);
@@ -28,7 +29,10 @@ Baseline source paths below may move as later issues are completed.
 
 [WXT](../wxt.config.ts) combines [shared metadata](../manifest.json) with
 [entrypoints](../entrypoints/) to generate the MV3 manifest. The Chromium
-[production build](../scripts/build.mjs) writes to `dist/`. The Firefox MV3 target uses WXT background scripts (a
+[production build](../scripts/build.mjs) writes to `dist/`. Chrome and Edge register
+the classic settings writer at `settings-worker.js`, distinct from the
+0.1.x module worker at `background.js`. See the
+[unpacked upgrade test](../tests/e2e/upgrade.spec.ts). The Firefox MV3 target uses WXT background scripts (a
 nonpersistent event page), a stable Gecko ID for sync, a 128.0 minimum and
 no developer data collection. Both register the same writer synchronously.
 Firefox packaging and [installed tests](local-browser-testing.md#firefox-desktop-mv3-candidate)
@@ -55,7 +59,7 @@ rendered DOM; it is not a network blocker.
 ```mermaid
 flowchart TD
   M["Generated manifest"] -->|"Static JS and CSS"| C["Content controller"]
-  M --> B["Background worker"]
+  M --> B["Worker or event page"]
   M --> P
   P["Popup and embedded settings"] -->|"Validated edits"| B
   B -->|"Changed keys"| S["Extension storage"]
@@ -217,7 +221,7 @@ settings and panel reads check both generation and live URL. Pagehide tears
 down the feed. For a cached document, the monitor stays suspended until
 pageshow starts one fresh session. Runtime invalidation stops the monitor too.
 
-## Target runtime
+## Runtime boundaries
 
 Use WXT for builds and entrypoint wiring, with explicit MV3 browser targets.
 Inject a directly loadable content bundle. Source sharing does not require
@@ -272,9 +276,9 @@ into the controller. Layout detection follows observed DOM, not Chrome/Firefox/
 Safari names. Keep browser-specific overrides small and justified by a tested
 API or packaging difference.
 
-### Initial source mapping
+### Source mapping
 
-| Current implementation | Target owner |
+| Responsibility | Owner |
 | --- | --- |
 | Matching and decision reduction in `src/core/filtering.ts` | `src/core/` |
 | Typed facts, filter predicates and explanation order | `src/features/linkedin/` |

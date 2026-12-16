@@ -59,7 +59,9 @@ claims of verified support. No mobile Chrome, Firefox or native LinkedIn app.
   panel and section preferences, and keep a private backup. Upgrade in place
   through the same signed channel without uninstalling. Compare ID, permissions,
   stored values, visible decisions and backup round trip before and after restart.
-  A fresh unpacked install cannot prove this. For a new listing record first
+  The installed Chromium test rebuilds the pinned 0.1.12 source and replaces
+  its unpacked files in the same profile. This exercises persisted rules and
+  identity but cannot establish store signing or branded browser behavior. For a new listing record first
   install separately and test update with two signed builds when available.
 - Schema 6 and legacy keys are retained. Migration writes replacements before
   removing old data. Private lists and geometry remain local; other preferences
@@ -78,8 +80,9 @@ claims of verified support. No mobile Chrome, Firefox or native LinkedIn app.
    ([privacy](https://cleanedin.yasingedik.com/privacy-policy.html),
    [terms](https://cleanedin.yasingedik.com/terms-of-service.html)). Confirm
    site deployment for legal changes. After approval and final merge use
-   release-version on main with the approved numeric version and RELEASE_TOKEN,
-   or the authorized local release command. This pushes a commit and tag.
+   the **release-version** workflow on main with the reviewed version and full
+   main SHA. It requires RELEASE_TOKEN and only pushes a new tag for that
+   exact commit. Do not use the local npm release scripts: they bump versions.
    Keep main at that commit until promotion. Never tag an issue branch.
 2. A vX.Y.Z tag runs store-packages, which calls CI for that exact main
    commit. Repeat review and record the final digest and matrix. A manual

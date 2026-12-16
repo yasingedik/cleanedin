@@ -2,8 +2,8 @@
 
 This is the implementation contract for [tracker #18](https://github.com/yasingedik/cleanedin/issues/18)
 and [architecture issue #19](https://github.com/yasingedik/cleanedin/issues/19).
-Read it with the [architecture](architecture.md). The target release number is
-chosen in #36 from the then-current version; this document does not bump 0.1.11.
+Read it with the [architecture](architecture.md). Issue #36 prepares **0.2.0** after
+0.1.12. The version identifies the candidate, not a publication or a support claim.
 
 ## Development and integration
 

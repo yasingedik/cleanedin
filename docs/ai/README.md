@@ -24,7 +24,11 @@ or proof that OS browser libraries are installed. Neither command installs tools
 fetches GitHub issues or changes branches. The worktree fingerprint excludes
 ignored local captures; it hashes nonignored source without printing its content.
 
-For the complete installed Chromium extension run:
+For the complete installed Chromium extension run, keep the pinned v0.1.12
+commit (af5ff0dfef6f630477251ca8000f8d1c5083924e) in Git history and `tar` on
+PATH. Fetch the tag if using a shallow clone. The upgrade test builds that
+source with the current locked Vite and checks a same-path unpacked update
+in a temporary profile. It does not need a personal browser profile.
 
 ```bash
 npx playwright install --with-deps chromium
@@ -47,7 +51,7 @@ synthetic HTML. Neither path needs a LinkedIn login.
 | --- | --- | --- |
 | `npm run ai:check -- --docs` | Doctor, harness self-tests, working-diff whitespace | Documentation-only work |
 | `npm run ai:check` | Docs profile, lint, app and ES-only typechecks, unit, fixtures, security, WXT build, generated extension checks | Runtime/tooling changes and local iteration |
-| `npm run ai:check -- --full` | Quick profile, component performance baseline, production dependency audit, installed Chromium E2E | CI and browser acceptance evidence |
+| `npm run ai:check -- --full` | Quick profile, component performance baseline, full dependency audit, installed Chromium E2E | CI and browser acceptance evidence |
 
 All profiles fail on the first failed check and record remaining checks as skipped.
 Use `npm run test:security` to run the existing security suite independently.
