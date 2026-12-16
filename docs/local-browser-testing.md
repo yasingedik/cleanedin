@@ -1,6 +1,6 @@
 # Local Browser Testing (Chrome, Edge, Firefox and Safari)
 
-For Safari use the [macOS build and runtime checklist](../distribution/safari/README.md).
+For Safari see [macOS](../distribution/safari/README.md) or [iPhone and iPad](../distribution/safari/mobile.md).
 
 This guide shows how to run CleanedIn in your own browser using an unpacked extension.
 

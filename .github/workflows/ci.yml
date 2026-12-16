@@ -53,10 +53,13 @@ jobs:
           retention-days: 14
 
   safari:
+    concurrency:
+      group: safari-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: macos-15
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -72,5 +75,15 @@ jobs:
           path: |
             .output/CleanedIn-macOS.zip
             .output/safari-evidence.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify the universal host on iPhone and iPad simulators
+        run: npm run package:safari:ios -- --simulate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: safari-mobile-simulator-${{ github.sha }}
+          path: |
+            .output/CleanedIn-iOS-Simulator.zip
+            .output/safari-mobile-evidence.json
           if-no-files-found: error
           retention-days: 14

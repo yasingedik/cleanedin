@@ -67,6 +67,19 @@
   cursor: pointer;
 }
 
+@media (pointer: coarse), (max-width: 600px) {
+  .cleanedin-badge span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .cleanedin-badge button {
+    flex: none;
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
 #cleanedin-floating-options {
   position: relative;
   display: flex;
@@ -231,18 +244,21 @@
 #cleanedin-floating-options[data-mount='compact'] {
   box-sizing: border-box;
   position: fixed;
-  inset: auto 8px max(8px, env(safe-area-inset-bottom)) auto;
+  --cleanedin-left: max(8px, env(safe-area-inset-left, 0px));
+  --cleanedin-right: max(8px, env(safe-area-inset-right, 0px));
+  --cleanedin-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  inset: auto var(--cleanedin-right) var(--cleanedin-bottom) auto;
   z-index: 2147483640;
   margin: 0;
   min-height: 0;
   min-width: 0;
-  max-width: calc(100vw - 16px);
+  max-width: calc(100vw - var(--cleanedin-left) - var(--cleanedin-right));
 }
 
 #cleanedin-floating-options[data-mount='compact'][data-expanded] {
   width: min(420px, calc(100vw - 16px));
   height: min(620px, 85vh);
-  height: min(620px, 85dvh);
+  height: min(620px, 85dvh, calc(100dvh - env(safe-area-inset-top, 0px) - var(--cleanedin-bottom) - 8px));
 }
 
 #cleanedin-floating-options[data-mount='compact'] .cleanedin-floating-options__header {
@@ -261,4 +277,10 @@
 
 #cleanedin-floating-options .cleanedin-floating-options__frame-wrap {
   overflow: hidden;
+}
+
+#cleanedin-floating-options[data-mount='compact'] .cleanedin-floating-options__frame-wrap {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1 1 0;
 }
