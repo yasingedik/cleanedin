@@ -59,7 +59,7 @@ claims of verified support. No mobile Chrome, Firefox or native LinkedIn app.
   panel and section preferences, and keep a private backup. Upgrade in place
   through the same signed channel without uninstalling. Compare ID, permissions,
   stored values, visible decisions and backup round trip before and after restart.
-  The installed Chromium test rebuilds the pinned 0.1.11 source and replaces
+  The installed Chromium test rebuilds the pinned 0.1.12 source and replaces
   its unpacked files in the same profile. This exercises persisted rules and
   identity but cannot establish store signing or branded browser behavior. For a new listing record first
   install separately and test update with two signed builds when available.

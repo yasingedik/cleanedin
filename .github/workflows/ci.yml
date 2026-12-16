@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          # The upgrade test builds the pinned v0.1.11 source from Git history.
+          # The upgrade test builds the pinned v0.1.12 source from Git history.
           fetch-depth: 0
       - uses: actions/setup-node@v6
         with:

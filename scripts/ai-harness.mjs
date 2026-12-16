@@ -134,8 +134,8 @@ export function checkPlan(profile, npmPath) {
       {
         name: 'audit',
         command: process.execPath,
-        args: [npmPath, 'audit', '--omit=dev', '--audit-level=moderate'],
-        display: 'npm audit --omit=dev --audit-level=moderate'
+        args: [npmPath, 'audit', '--audit-level=moderate'],
+        display: 'npm audit --audit-level=moderate'
       },
       npm('test:e2e')
     );

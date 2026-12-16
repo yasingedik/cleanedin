@@ -29,7 +29,10 @@ Baseline source paths below may move as later issues are completed.
 
 [WXT](../wxt.config.ts) combines [shared metadata](../manifest.json) with
 [entrypoints](../entrypoints/) to generate the MV3 manifest. The Chromium
-[production build](../scripts/build.mjs) writes to `dist/`. The Firefox MV3 target uses WXT background scripts (a
+[production build](../scripts/build.mjs) writes to `dist/`. Chrome and Edge register
+the classic settings writer at `settings-worker.js`, distinct from the
+0.1.x module worker at `background.js`. See the
+[unpacked upgrade test](../tests/e2e/upgrade.spec.ts). The Firefox MV3 target uses WXT background scripts (a
 nonpersistent event page), a stable Gecko ID for sync, a 128.0 minimum and
 no developer data collection. Both register the same writer synchronously.
 Firefox packaging and [installed tests](local-browser-testing.md#firefox-desktop-mv3-candidate)

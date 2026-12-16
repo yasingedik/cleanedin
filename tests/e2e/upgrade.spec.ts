@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
 
 // Pin source, not a moving tag. Use the project's locked Vite, not old dependencies.
-const previous = '8eb87d5c79934e510927b54eb67054b5ac014510';
+const previous = 'af5ff0dfef6f630477251ca8000f8d1c5083924e';
 
 async function snapshot(page: Page) {
   return page.evaluate(async () => ({
@@ -14,7 +14,7 @@ async function snapshot(page: Page) {
   }));
 }
 
-test('unpacked 0.1.11 preferences and identity survive a same-path Chromium upgrade', async () => {
+test('unpacked 0.1.12 preferences and identity survive a same-path Chromium upgrade', async () => {
   mkdirSync('.output', { recursive: true });
   const source = mkdtempSync(resolve('.output/previous-'));
   const work = mkdtempSync(join(tmpdir(), 'cleanedin-upgrade-'));
@@ -42,7 +42,7 @@ test('unpacked 0.1.11 preferences and identity survive a same-path Chromium upgr
 
     context = await launch();
     const old = await open(context, 'src/popup/index.html');
-    expect(old.info.version).toBe('0.1.11');
+    expect(old.info.version).toBe('0.1.12');
     const popup = old.page;
     const video = 'button[data-category="video"]';
     await expect(popup.locator(video)).toHaveText('Show');
@@ -80,7 +80,11 @@ test('unpacked 0.1.11 preferences and identity survive a same-path Chromium upgr
     await feed.goto('https://www.linkedin.com/feed/');
     await expect(feed.locator('#post-video')).toHaveClass(/cleanedin-hidden/);
     await expect(feed.locator('#post-unknown')).toHaveClass(/cleanedin-hidden/);
-    await current.page.locator(video).click();
+    await Promise.all([
+      expect(current.page.locator('#status')).toHaveText('Saved'),
+      current.page.locator(video).click()
+    ]);
+    expect(await snapshot(current.page)).toMatchObject({ sync: { categoryActions: { video: 'show' } } });
     await expect(feed.locator('#post-video')).toBeVisible();
     await expect(feed.locator('#post-unknown')).toBeHidden();
     console.log('Chromium', context.browser()?.version(), 'unpacked upgrade', old.info.version, 'to', version);

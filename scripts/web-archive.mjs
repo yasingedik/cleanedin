@@ -30,7 +30,7 @@ export async function archive(root) {
       'popup.html',
       script.slice(1),
       style.slice(1),
-      'background.js',
+      JSON.parse(read('manifest.json')).background.service_worker ? 'settings-worker.js' : 'background.js',
       'content-scripts/content.js',
       'content-scripts/content.css',
       ...[16, 32, 48, 128].map((size) => 'icons/icon' + size + '.png')
