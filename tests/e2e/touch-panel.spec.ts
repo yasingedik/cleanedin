@@ -25,23 +25,43 @@ test('touch controls stay compact across rotation, resume and tablet sizes', asy
     await expect(page.locator('#post-ad')).toBeVisible();
     await open.tap();
     await expect(host).toHaveAttribute('data-cleanedin-popup-height', /^[1-9]/);
-    await video.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    // Scroll only the compact wrapper. Scrolling the child document too
+    // can move the control between touchstart and the synthesized click.
+    const wrap = host.locator('.cleanedin-floating-options__frame-wrap');
+    const center = await video.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    });
+    await wrap.evaluate(async (el, y) => {
+      const settled = new Promise<void>((resolve) => el.addEventListener('scrollend', () => resolve(), { once: true }));
+      el.scrollTop = y - el.clientHeight / 2;
+      await settled;
+    }, center.y);
     await expect(video).toBeInViewport({ ratio: 1 });
-    expect(
-      await host.locator('.cleanedin-floating-options__frame-wrap').evaluate((el) => el.scrollTop)
-    ).toBeGreaterThan(0);
-    // Check the top-level hit target as well as the iframe's viewport.
-    const box = await video.boundingBox();
-    if (!box) throw new Error('Missing Video control');
-    expect(
-      await host
-        .locator('iframe')
-        .evaluate(
-          (frame, rect) => document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === frame,
-          box
-        )
-    ).toBe(true);
-    await video.tap();
+    const point = await host.locator('iframe').evaluate((frame, p) => {
+      const rect = frame.getBoundingClientRect();
+      const x = rect.left + p.x;
+      const y = rect.top + p.y;
+      if (document.elementFromPoint(x, y) !== frame) throw new Error('Panel is obscured');
+      return { x, y };
+    }, center);
+    const events: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.text().startsWith('Panel input:')) events.push(msg.text());
+    });
+    await video.evaluate((el) => {
+      for (const type of ['touchstart', 'touchend', 'click'])
+        document.addEventListener(
+          type,
+          (event) => {
+            const target = event.target as HTMLElement;
+            console.log('Panel input:', type, target === el, target.dataset.category ?? target.tagName);
+          },
+          { capture: true, once: true }
+        );
+    });
+    await page.touchscreen.tap(point.x, point.y);
+    await expect.poll(() => events).toContain('Panel input: click true video');
     await expect(video).toHaveText('Hide');
     await expect(frame.locator('button[data-category="celebrated"]')).toHaveText('Show');
     await expect(page.locator('#post-video')).toBeHidden();
