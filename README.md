@@ -41,11 +41,45 @@ The [diagnostic report](docs/architecture.md#feed-diagnostics) contains only
 status, counts and timing for this feed session. Nothing is sent automatically.
 The separate settings export includes your private lists and is for backups.
 
-## Scope
+## Browser availability
 
-- Browsers: Chrome + Edge (MV3)
-- Target surface: LinkedIn feed routes only
-- Not affiliated with LinkedIn Corporation
+**0.2.0 is a release candidate.** The existing listings are
+[Chrome](https://chromewebstore.google.com/detail/cleanedin-feed-filter/bkehbcmkfalhkfofndlcnpnjdefdgjjp)
+and [Edge](https://microsoftedge.microsoft.com/addons/detail/cleanedin-feed-filter/ghahgjdkejpbbdomfmbbikcdejlpnomf).
+A listing link does not mean this version is available. See the
+[release record](https://github.com/yasingedik/cleanedin/issues/36) for results.
+
+| Browser | Minimum targeted | How to try the candidate |
+| --- | --- | --- |
+| Chrome and Edge desktop | 128 | [Load unpacked](#load-unpacked) in a separate test profile |
+| Firefox desktop | 128 | [Temporary add-on](docs/local-browser-testing.md#firefox-desktop-mv3-candidate), removed on exit |
+| Safari on Mac | Safari 18, macOS 15 | [Xcode development build](distribution/safari/README.md) |
+| Safari on iPhone and iPad | iOS or iPadOS 18 | [Simulator or signed development build](distribution/safari/mobile.md) |
+
+Minimum versions and live behavior still need [verification](docs/release-checklist.md#required-matrix).
+Mobile Chrome, mobile Firefox and the native LinkedIn app are outside this release.
+CleanedIn is independent of LinkedIn Corporation.
+
+## Site access, settings and backups
+
+Allow access to `https://www.linkedin.com/*` and reload the tab. The content
+script runs across that origin so it can follow navigation into the home feed.
+Only the home feed (`/`, `/feed`, `/feed/`) gets filtering and the panel.
+Filtering reads rendered posts on your device. It does not block requests,
+edit your account or send your feed to CleanedIn.
+
+The extension uses the **storage** permission. Category actions, the main switch,
+badges and panel visibility can sync through your browser when available.
+Safari uses local storage only. Keywords, names, relationship and profile rules,
+age limits and panel position stay local. There is no CleanedIn account or
+sync between browser vendors. If saving fails, keep the popup open and retry.
+
+Before an upgrade, open **Data → Export** and keep the JSON file private.
+Use **Data → Import** to restore it; try the toolbar popup if the panel cannot
+open a file picker. The backup contains your filter lists but not panel position
+or open sections. Import updates supplied rules and leaves omitted fields alone.
+Use the same store listing to update without uninstalling. An unpacked copy is
+a separate installation and does not inherit your store preferences.
 
 ## Local Setup
 
@@ -78,13 +112,9 @@ Detailed guide: `docs/local-browser-testing.md`.
 ## Quality Checks
 
 ```bash
-npm run lint
-npm run typecheck
-npm run typecheck:core
-npm run test
-npm run test:fixtures
-npm run build
-npm run test:e2e
+npm run ai:check
+# With Chromium installed and the previous release in Git history:
+npm run ai:check -- --full
 ```
 
 ## Browser candidates
@@ -119,7 +149,7 @@ and candidate.json checksum. See the [release checklist](docs/release-checklist.
 
 ## Repository Layout
 
-- `entrypoints/`: WXT content script, service worker and popup document
+- `entrypoints/`: WXT content script, background handler and popup document
 - `wxt.config.ts` and `manifest.json`: MV3 build settings and shared extension metadata
 - `src/application/`: tab navigation, route lifecycle, scheduling, tracking and diagnostics
 - `src/content/`: feed session, extraction orchestration and panel wiring
@@ -144,8 +174,8 @@ The next cross-browser version is developed on `develop/modular-extension`.
 Issue PRs target that branch; one final integration PR will target `main` after
 implementation and candidate validation. See the [architecture](docs/architecture.md)
 and [release scope and workflow](docs/modular-release.md) for the design, preserved
-behavior, browser targets, and ordered issues. The [Firefox desktop candidate](docs/local-browser-testing.md#firefox-desktop-mv3-candidate)
-has a separate build and installed test. The [Safari macOS development build](distribution/safari/README.md) requires Xcode. The [iPhone and iPad build](distribution/safari/mobile.md) uses the same Safari extension. These targets are not in the current release.
+behavior, browser targets and ordered issues. The [store descriptions](distribution/store-listings.md)
+are drafts until validation and publication.
 
 ## Roadmap
 

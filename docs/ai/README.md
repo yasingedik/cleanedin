@@ -24,7 +24,11 @@ or proof that OS browser libraries are installed. Neither command installs tools
 fetches GitHub issues or changes branches. The worktree fingerprint excludes
 ignored local captures; it hashes nonignored source without printing its content.
 
-For the complete installed Chromium extension run:
+For the complete installed Chromium extension run, keep the pinned v0.1.11
+commit (8eb87d5c79934e510927b54eb67054b5ac014510) in Git history and `tar` on
+PATH. Fetch the tag if using a shallow clone. The upgrade test builds that
+source with the current locked Vite and checks a same-path unpacked update
+in a temporary profile. It does not need a personal browser profile.
 
 ```bash
 npx playwright install --with-deps chromium

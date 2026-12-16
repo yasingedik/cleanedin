@@ -2,7 +2,32 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [Unreleased] 0.2.0 candidate
+
+### Added
+
+- Firefox desktop packaging and Safari development hosts for Mac, iPhone and
+  iPad. Signing, live validation and store availability are tracked in
+  [#36](https://github.com/yasingedik/cleanedin/issues/36).
+- Feed status and an optional local diagnostic download with counts and timings.
+- Compact touch controls and a shared settings view for the toolbar and feed.
+
+### Changed
+
+- Use a packaged content script and a shared filtering core. Each browser uses
+  its own background and storage adapter configuration.
+- Reuse post facts for settings changes and process feed updates in batches.
+- Keep schema 6, existing filter defaults and legacy imports. Move panel position
+  from LinkedIn page storage into local extension storage. Safari stays local.
+
+### Fixed
+
+- Refresh filtering after navigation, tab resume, post reuse and feed replacement.
+- Keep unrelated settings edits from overwriting each other and report save failures.
+- Avoid hiding unfamiliar cards on weak signals alone. Reset temporary reveals
+  when the route or underlying post changes.
+
+## Earlier development notes
 
 ### Added
 
