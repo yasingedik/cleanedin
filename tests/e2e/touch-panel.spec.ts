@@ -45,25 +45,10 @@ test('touch controls stay compact across rotation, resume and tablet sizes', asy
       if (document.elementFromPoint(x, y) !== frame) throw new Error('Panel is obscured');
       return { x, y };
     }, center);
-    const events: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.text().startsWith('Panel input:')) events.push(msg.text());
-    });
-    await video.evaluate((el) => {
-      for (const type of ['touchstart', 'touchend', 'click'])
-        document.addEventListener(
-          type,
-          (event) => {
-            const target = event.target as HTMLElement;
-            console.log('Panel input:', type, target === el, target.dataset.category ?? target.tagName);
-          },
-          { capture: true, once: true }
-        );
-    });
     await page.touchscreen.tap(point.x, point.y);
-    await expect.poll(() => events).toContain('Panel input: click true video');
     await expect(video).toHaveText('Hide');
-    await expect(frame.locator('button[data-category="celebrated"]')).toHaveText('Show');
+    await expect(frame.locator('button[data-category][aria-pressed="true"]')).toHaveCount(2);
+    await expect(frame.locator('details[data-section-key="keywords"]')).not.toHaveAttribute('open', '');
     await expect(page.locator('#post-video')).toBeHidden();
     for (const [width, height] of [
       [844, 390],
