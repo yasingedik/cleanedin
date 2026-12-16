@@ -32,6 +32,13 @@ jobs:
           path: .output/candidate/*
           if-no-files-found: error
           retention-days: 14
+      - name: Save synthetic store screenshots for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-preview-${{ github.sha }}-${{ github.run_attempt }}
+          path: .output/store-preview/*.png
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload validation evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -127,6 +134,14 @@ jobs:
           path: evidence
       - name: Bind runtime evidence and native packages to the tested inputs
         run: node scripts/complete-candidate.mjs
+      - name: Verify release packages and generate review notes without publishing
+        run: npm run preview:release -- --complete
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-preview-${{ github.sha }}-${{ github.run_attempt }}
+          path: .output/review/*
+          if-no-files-found: error
+          retention-days: 30
       - name: Record the review digest
         run: sha256sum .output/candidate/candidate.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4

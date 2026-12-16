@@ -151,3 +151,14 @@ target checks. The local preview under `.output/candidate/` is not release
 evidence. CI verifies the same inputs in Firefox and Apple hosts using
 `--candidate` for Safari. Only the last job combines successful evidence.
 Follow the [release checklist](../release-checklist.md) to verify the bundle.
+
+The full profile's installed Chromium suite includes the synthetic store
+previews and a 2,400-post scrolling run. See [offline review](../release-checklist.md#offline-review-artifacts)
+for the standalone commands. The workload replaces half of 100 cards and
+recycles the rest per round, checks each identity and visibility, and samples
+the renderer heap, DOM and listeners after garbage collection. Read
+`.ai/reports/long-scroll.json` in the validation artifact; the final sample
+(posts = 0) is off route with the fixture still present. Counts cover the
+renderer, not only the extension. Heap and elapsed time are observations,
+not benchmarks for real devices. Installed Firefox fails on extension script
+errors through browser shutdown, before writing success evidence.

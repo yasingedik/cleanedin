@@ -4,13 +4,12 @@
 
 - Improve classifier precision for LinkedIn UI experiments and A/B DOM variants.
 - Expand fixture coverage from live captures for identity and recommendation edge-cases.
-- Add optional in-feed diagnostics panel for debugging matched rules.
+- Collect feedback on debug explanations and the local feed report.
 
 ## Store Readiness
 
-- Ship repeatable Chrome Web Store and Edge Add-ons packaging via GitHub Actions artifacts.
-- Add release notes automation tied to version tags.
-- Maintain screenshot/media set for store listing updates.
+- Review the synthetic store screenshots and generated notes for each candidate.
+- Complete the [browser and upgrade matrix](docs/release-checklist.md) before distribution.
 
 ## Mobile Companion App (Exploratory)
 

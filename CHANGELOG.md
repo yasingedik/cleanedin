@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
 - Firefox desktop packaging and Safari development hosts for Mac, iPhone and
   iPad. Signing, live validation and store availability are tracked in
   [#36](https://github.com/yasingedik/cleanedin/issues/36).
+- Debug mode lists the matching filters under **Why hidden?** on each hidden badge.
 - Feed status and an optional local diagnostic download with counts and timings.
 - Compact touch controls and a shared settings view for the toolbar and feed.
 
@@ -22,6 +23,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Keep save feedback readable, improve keyboard focus, and sharpen control contrast.
+- Avoid interpreting ordinary download and comment controls as ad markers.
 - Refresh filtering after navigation, tab resume, post reuse and feed replacement.
 - Keep unrelated settings edits from overwriting each other and report save failures.
 - Avoid hiding unfamiliar cards on weak signals alone. Reset temporary reveals

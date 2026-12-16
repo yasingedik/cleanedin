@@ -3,6 +3,7 @@ import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { releaseNotes } from './release-preview.mjs';
 import { archive } from './web-archive.mjs';
 import {
   checksums,
@@ -82,4 +83,13 @@ test('publication only accepts the successful release run for this tag and revis
       verifyRun({ ...run, ...invalid }, repo, revision, version)
     );
   }
+});
+
+test('preview isolates one version and refuses missing, duplicate or mismatched notes', () => {
+  const section = '## [Unreleased] 1.2.3 candidate\n\n### Fixed\n\n- This version\n';
+  const source = '# Changelog\n' + section + '\n## Earlier\n- Old changes';
+  assert.equal(releaseNotes(source, version, 'v1.2.3'), '# CleanedIn v1.2.3 (preview)\n\n### Fixed\n\n- This version\n');
+  assert.throws(() => releaseNotes(source, version, 'v1.2.4'), /Tag/);
+  assert.throws(() => releaseNotes(source, '1.2.4'), /exactly one/);
+  assert.throws(() => releaseNotes(section + section, version), /exactly one/);
 });

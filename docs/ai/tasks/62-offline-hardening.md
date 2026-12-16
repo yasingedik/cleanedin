@@ -23,4 +23,21 @@ Node 24 available locally; installed browser checks require hosted CI.
 
 ## Validation and handoff
 
-Pending implementation. Keep #32 through #36 open for release evidence.
+- Guard late save/import/export work and Firefox event disposal. Gate both
+  driver streams until exit. Keep status until the next action. The upgrade
+  fixture checks activation before editing and keeps both persistence checks.
+- Four false positives reproduced before the selector fix: download, read_more,
+  add_comment and load-more. Require a separate ad/ads token. All 29 adapter
+  checks then passed, including real marker shapes on synthetic layouts.
+- Expand debug rules only on demand. Never serialize raw decision payloads.
+  Focus follows the disclosure and Show once; switches have stronger borders.
+- Run 24 windows of 100 posts with replacements and reuse. Compare retained
+  nodes/listeners after garbage collection and record heap size, not a device budget.
+- Keep screenshots, notes and checksums outside the verified package file set.
+  See [review commands](../../release-checklist.md#offline-review-artifacts).
+- Node 24.24 Linux: `npm run ai:check` passed 17 steps on the working tree
+  including 135 unit, 116 fixture, 73 security and 4 candidate tests. See
+  the PR checks for authoritative results on the committed revision, including
+  installed browser tests, screenshots and final package verification.
+- Review the PR against develop/modular-extension. Keep #32 through #36 open
+  for live, device, signed upgrade and store evidence.

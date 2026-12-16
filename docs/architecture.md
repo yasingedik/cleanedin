@@ -196,6 +196,12 @@ backup still includes private lists.
 The [workload and measurements](ai/tasks/30-feed-diagnostics.md) distinguish
 component timings from the elapsed queue duration in a live report.
 
+When debug mode and badges are both enabled, **Why hidden?** expands the
+ordered rules under the primary explanation. The disclosure uses fixed labels
+only. It never copies matched words, names or configured limits. The existing
+primary explanation may still show a matching value. Neither explanation is
+included in the downloadable report. Switching debug off removes the disclosure.
+
 ### Navigation and disposal
 
 The [site policy](../src/sites/linkedin/routes.ts) accepts only the home feed
