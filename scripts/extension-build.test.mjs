@@ -23,6 +23,13 @@ const manifest = JSON.parse(asset('manifest.json'));
 test('MV3 preserves the store metadata, icons and storage access', () => {
   const pkg = JSON.parse(readFileSync('package.json'));
   assert.equal(manifest.manifest_version, 3);
+  assert.deepEqual(Object.keys(manifest).sort(), [
+    'action', 'background', 'content_scripts', 'description', 'icons', 'manifest_version',
+    'name', 'permissions', 'version', 'web_accessible_resources',
+    ...(target === 'firefox' ? ['browser_specific_settings'] : [])
+  ].sort(), 'unexpected manifest capability or identity override');
+  assert.equal(manifest.action.default_popup, 'popup.html');
+  assert.equal(JSON.parse(readFileSync('manifest.json')).version, pkg.version);
   assert.equal(manifest.version, pkg.version);
   assert.equal(manifest.name, 'CleanedIn Feed Filter');
   assert.equal(manifest.action.default_title, 'CleanedIn');
@@ -61,8 +68,9 @@ test('manifest injects classic, standalone JS and scoped CSS at document idle', 
   assert.deepEqual(entry.matches, matches);
   assert.equal(entry.run_at, 'document_idle');
   assert.equal(entry.world ?? 'ISOLATED', 'ISOLATED');
-  assert.equal(entry.js.length, 1);
-  assert.equal(entry.css.length, 1);
+  assert.deepEqual(entry.js, ['content-scripts/content.js']);
+  assert.deepEqual(entry.css, ['content-scripts/content.css']);
+  assert.equal(entry.all_frames ?? false, false);
   assert.match(asset(entry.css[0]).toString(), /\.cleanedin-hidden\s*\{/);
   for (const name of [entry.js[0], manifest.background.scripts?.[0] ?? manifest.background.service_worker]) {
     const source = asset(name).toString();

@@ -1,7 +1,9 @@
 name: ci
 
 on:
+  workflow_call:
   push:
+    branches: ['**']
   pull_request:
 
 permissions:
@@ -21,17 +23,24 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Validate with shared AI harness
         run: xvfb-run --auto-servernum npm run ai:check -- --full
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inputs-${{ github.run_attempt }}
+          path: .output/candidate/*
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload validation evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: validation-${{ github.run_id }}-${{ github.run_attempt }}
+          name: evidence-validation-${{ github.run_id }}-${{ github.run_attempt }}
           path: .ai/reports/*.json
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 14
 
   firefox:
+    needs: test
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -41,18 +50,22 @@ jobs:
           node-version: '24'
           cache: 'npm'
       - run: npm ci
-      - run: npm run build:firefox
-      - run: npm run test:build:firefox
+      - uses: actions/download-artifact@v4
+        with:
+          name: inputs-${{ github.run_attempt }}
+          path: .output/candidate
+      - run: node --input-type=module -e "import { prepare } from './scripts/prepare-input.mjs'; prepare('firefox')"
       - name: Install and exercise the Firefox add-on
         run: npm run test:firefox
       - uses: actions/upload-artifact@v4
         with:
-          name: firefox-unsigned-${{ github.sha }}
-          path: .output/cleanedin-firefox.zip
+          name: evidence-firefox-${{ github.run_attempt }}
+          path: .output/firefox-evidence.json
           if-no-files-found: error
           retention-days: 14
 
   safari:
+    needs: test
     concurrency:
       group: safari-${{ github.workflow }}-${{ github.ref }}
       cancel-in-progress: true
@@ -67,23 +80,55 @@ jobs:
           node-version: '24'
           cache: 'npm'
       - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: inputs-${{ github.run_attempt }}
+          path: .output/candidate
       - name: Build macOS host and verify Safari extension registration
-        run: npm run package:safari -- --register
+        run: npm run package:safari -- --candidate --register
       - uses: actions/upload-artifact@v4
         with:
-          name: safari-macos-development-${{ github.sha }}
+          name: evidence-safari-macos-development-${{ github.run_attempt }}
           path: |
             .output/CleanedIn-macOS.zip
             .output/safari-evidence.json
           if-no-files-found: error
           retention-days: 14
       - name: Verify the universal host on iPhone and iPad simulators
-        run: npm run package:safari:ios -- --simulate
+        run: npm run package:safari:ios -- --candidate --simulate
       - uses: actions/upload-artifact@v4
         with:
-          name: safari-mobile-simulator-${{ github.sha }}
+          name: evidence-safari-mobile-simulator-${{ github.run_attempt }}
           path: |
             .output/CleanedIn-iOS-Simulator.zip
             .output/safari-mobile-evidence.json
           if-no-files-found: error
           retention-days: 14
+
+  candidate:
+    needs: [test, firefox, safari]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: inputs-${{ github.run_attempt }}
+          path: .output/candidate
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: 'evidence-*-${{ github.run_attempt }}'
+          merge-multiple: true
+          path: evidence
+      - name: Bind runtime evidence and native packages to the tested inputs
+        run: node scripts/complete-candidate.mjs
+      - name: Record the review digest
+        run: sha256sum .output/candidate/candidate.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-${{ github.sha }}-${{ github.run_attempt }}
+          path: .output/candidate/*
+          if-no-files-found: error
+          retention-days: 30

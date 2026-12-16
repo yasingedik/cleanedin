@@ -87,19 +87,13 @@ npm run build
 npm run test:e2e
 ```
 
-## Store Packages (Chrome + Edge)
+## Browser candidates
 
-- Workflow: `.github/workflows/store-packages.yml`
-- Trigger:
-  - manual (`workflow_dispatch`)
-  - or push a version tag (`v*`)
-- Output artifacts:
-  - `cleanedin-chrome-vX.Y.Z.zip`
-  - `cleanedin-edge-vX.Y.Z.zip`
-- `publish-chrome` and `publish-edge` consume these artifacts (no rebuild in publish workflows).
-- Manual publish runs require the upstream `store-packages` run ID as `store_run_id`.
-
-Release steps are documented in `docs/release-checklist.md`.
+Run `npm run ai:check` to prepare versioned Chrome, Edge, Firefox and
+Safari web ZIPs under `.output/candidate/`. CI adds validation reports
+and Apple development hosts. Version tags run the same gates. Chrome and
+Edge publication requires manual dispatch with the reviewed tag run ID
+and candidate.json checksum. See the [release checklist](docs/release-checklist.md).
 
 ## Website + Legal Pages
 

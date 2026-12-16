@@ -7,6 +7,10 @@ on:
         description: 'store-packages run ID to fetch artifacts from (required for manual runs)'
         required: true
         type: string
+      manifest_sha256:
+        description: 'SHA-256 of the reviewed candidate.json from the release tag run'
+        required: true
+        type: string
       dry_run:
         description: 'Only upload package; do not call publish endpoint'
         required: false
@@ -20,15 +24,10 @@ on:
         required: false
         default: ''
         type: string
-  workflow_run:
-    workflows:
-      - store-packages
-    types:
-      - completed
 
 jobs:
   publish:
-    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push') }}
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -39,50 +38,12 @@ jobs:
       EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
       EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
     steps:
-      - name: Resolve store-packages run ID
-        id: source
-        run: |
-          set -euo pipefail
-
-          if [ "${{ github.event_name }}" = "workflow_run" ]; then
-            run_id="${{ github.event.workflow_run.id }}"
-          else
-            run_id="${{ github.event.inputs.store_run_id }}"
-          fi
-
-          if [ -z "$run_id" ]; then
-            echo "A store-packages run ID is required."
-            exit 1
-          fi
-
-          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-
-      - name: Download store package artifacts
-        uses: actions/download-artifact@v8
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/verified-package
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          run-id: ${{ steps.source.outputs.run_id }}
-          path: artifacts
-
-      - name: Resolve Edge package artifact
-        run: |
-          set -euo pipefail
-          shopt -s globstar nullglob
-
-          matches=(artifacts/**/cleanedin-edge-v*.zip)
-          if [ "${#matches[@]}" -eq 0 ]; then
-            echo "No cleanedin-edge-v*.zip found in artifacts for run ${{ steps.source.outputs.run_id }}."
-            find artifacts -type f | sort || true
-            exit 1
-          fi
-
-          if [ "${#matches[@]}" -gt 1 ]; then
-            echo "Expected one Edge package artifact but found multiple:"
-            printf '%s\n' "${matches[@]}"
-            exit 1
-          fi
-
-          cp "${matches[0]}" cleanedin-edge.zip
+          run-id: ${{ inputs.store_run_id }}
+          manifest-sha256: ${{ inputs.manifest_sha256 }}
+          target: edge
 
       - name: Resolve and validate Edge Add-ons configuration
         run: |
@@ -216,7 +177,7 @@ jobs:
 
       - name: Publish Edge draft submission
         id: publish
-        if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.dry_run != 'true' }}
+        if: ${{ inputs.dry_run != 'true' }}
         env:
           PUBLISH_NOTES: ${{ github.event.inputs.publish_notes }}
         run: |
@@ -263,7 +224,7 @@ jobs:
           echo "publish_operation_id=$publish_operation_id" >> "$GITHUB_OUTPUT"
 
       - name: Wait for Edge publish operation
-        if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.dry_run != 'true' }}
+        if: ${{ inputs.dry_run != 'true' }}
         run: |
           set -euo pipefail
 

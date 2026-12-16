@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { feedSmoke } from '../feed-smoke.ts';
 import { launch, waitFor } from './driver.mjs';
@@ -8,7 +8,8 @@ import { fixtureProxy } from './fixture.mjs';
 
 const path = resolve('.output/cleanedin-firefox.zip');
 const id = 'cleanedin@yasingedik.github.io';
-console.log('Archive SHA256', createHash('sha256').update(readFileSync(path)).digest('hex'));
+const sha256 = createHash('sha256').update(readFileSync(path)).digest('hex');
+console.log('Archive SHA256', sha256);
 
 async function exercise({ request, run, chrome }) {
   assert.equal(await request('/moz/addon/install', { path, temporary: true }), id);
@@ -97,6 +98,10 @@ try {
   const driver = await launch(proxy.port);
   try {
     await exercise(driver);
+    const { browserVersion, platformName } = driver;
+    writeFileSync('.output/firefox-evidence.json', JSON.stringify({
+      id, browserVersion, platformName, sha256, fixture: 'synthetic', installedSmoke: 'passed'
+    }, null, 2) + '\n');
   } finally {
     await driver.close();
   }

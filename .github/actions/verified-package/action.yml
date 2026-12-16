@@ -1,0 +1,63 @@
+name: Verified store package
+description: Accept only a reviewed candidate from a successful release tag run on main
+inputs:
+  run-id:
+    description: store-packages run ID
+    required: true
+  manifest-sha256:
+    description: Reviewed candidate.json SHA-256
+    required: true
+  target:
+    description: chrome or edge
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v6
+      with:
+        node-version: '24'
+    - name: Check run origin, release revision and tag
+      shell: bash
+      id: source
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RUN_ID: ${{ inputs.run-id }}
+      run: |
+        set -euo pipefail
+        [[ "$RUN_ID" =~ ^[1-9][0-9]*$ ]]
+        test "$GITHUB_REF" = refs/heads/main
+        test "$GITHUB_SHA" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+        version=$(jq -er .version package.json)
+        [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+        git fetch --no-tags origin "refs/tags/v$version"
+        test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$GITHUB_SHA"
+        gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > run.json
+        node --input-type=module <<'JS'
+        import { json, verifyRun } from './scripts/candidate.mjs';
+        verifyRun(json('run.json'), process.env.GITHUB_REPOSITORY, process.env.GITHUB_SHA, json('package.json').version);
+        JS
+        echo "attempt=$(jq -er .run_attempt run.json)" >> "$GITHUB_OUTPUT"
+    - uses: actions/download-artifact@v4
+      with:
+        github-token: ${{ github.token }}
+        run-id: ${{ inputs.run-id }}
+        name: candidate-${{ github.sha }}-${{ steps.source.outputs.attempt }}
+        path: artifacts
+    - name: Verify reviewed manifest and every file before selecting the package
+      shell: bash
+      env:
+        REVIEWED: ${{ inputs.manifest-sha256 }}
+        TARGET: ${{ inputs.target }}
+      run: |
+        node --input-type=module <<'JS'
+        import assert from 'node:assert/strict';
+        import { copyFileSync } from 'node:fs';
+        import { checksums, filename, json, verify } from './scripts/candidate.mjs';
+        const { TARGET, REVIEWED, GITHUB_SHA } = process.env;
+        assert.ok(['chrome','edge'].includes(TARGET));
+        assert.equal(checksums('artifacts', ['candidate.json'])['candidate.json'], REVIEWED);
+        const { id, run_attempt } = json('run.json');
+        const { version } = json('package.json');
+        verify('artifacts', { version, revision: GITHUB_SHA, runId: String(id), attempt: String(run_attempt) }, true);
+        copyFileSync('artifacts/' + filename(TARGET, version), 'cleanedin-' + TARGET + '.zip');
+        JS

@@ -8,6 +8,7 @@ import { testSimulators } from './simulators.mjs';
 if (process.platform !== 'darwin') throw new Error('Safari packaging requires a Mac with full Xcode.');
 const register = process.argv.includes('--register');
 const mobile = process.argv.includes('--ios');
+const candidate = process.argv.includes('--candidate');
 const simulate = process.argv.includes('--simulate');
 if (mobile && register) throw new Error('--register requires macOS');
 if (simulate && !mobile) throw new Error('--simulate requires --ios');
@@ -28,7 +29,11 @@ function one(dir, suffix, recursive = false) {
 }
 
 for (const file of [archive, evidence]) rmSync(file, { force: true });
-for (const script of ['build:safari', 'test:build:safari']) {
+if (candidate) {
+  const { prepare } = await import('../../scripts/prepare-input.mjs');
+  prepare('safari');
+}
+for (const script of candidate ? ['test:build:safari'] : ['build:safari', 'test:build:safari']) {
   execFileSync(process.execPath, [process.env.npm_execpath, 'run', script], { stdio: 'inherit' });
 }
 const work = mkdtempSync(join(output, 'safari-xcode-'));
@@ -144,6 +149,7 @@ const devices = simulate ? testSimulators({ app, bundle, extensionId }) : undefi
 run('ditto', '-c', '-k', '--keepParent', app, archive);
 const record = {
   ...info,
+  ...(candidate ? { inputSha256: digest(join(output, 'candidate', 'cleanedin-safari-v' + version + '.zip')) } : {}),
   extensionId,
   resources: files.length,
   ...(mobile ? { devices } : { registered: register }),
