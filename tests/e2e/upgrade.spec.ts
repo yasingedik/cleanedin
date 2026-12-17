@@ -22,22 +22,18 @@ test('unpacked 0.1.12 preferences and identity survive a same-path Chromium upgr
   let context: BrowserContext | undefined;
   const launch = () => chromium.launchPersistentContext(join(work, 'profile'), {
     headless: false,
-    args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension]
+    // Only the temporary test profile, over Playwright's private pipe.
+    args: ['--enable-unsafe-extension-debugging', '--disable-extensions-except=' + extension]
   });
-  async function open(browser: BrowserContext, path: string, installedId?: string) {
-    // Chromium can first restore the old module worker from the saved profile.
-    // Do not send edits until this version's own worker has activated.
+  async function install(browser: BrowserContext, path: string) {
+    const cdp = await browser.browser()!.newBrowserCDPSession();
+    const { id } = await cdp.send('Extensions.loadUnpacked', { path: extension });
+    await cdp.detach();
+    console.log('Loaded unpacked extension', path);
+    return open(browser, path, id);
+  }
+  async function open(browser: BrowserContext, path: string, id: string) {
     const script = path === 'popup.html' ? '/settings-worker.js' : '/background.js';
-    // On a normal restart the service worker may stay asleep. Open the
-    // known extension origin and validate its registration, not its process.
-    let id = installedId;
-    if (!id) {
-      const worker = browser.serviceWorkers().find(w => new URL(w.url()).pathname === script)
-        ?? await browser.waitForEvent('serviceworker', {
-          predicate: w => new URL(w.url()).pathname === script, timeout: 15000
-        });
-      id = new URL(worker.url()).host;
-    }
     const page = await browser.newPage();
     await page.goto('chrome-extension://' + id + '/' + path);
     await page.waitForFunction(async (script) => {
@@ -57,7 +53,7 @@ test('unpacked 0.1.12 preferences and identity survive a same-path Chromium upgr
     cpSync(join(source, 'dist'), extension, { recursive: true });
 
     context = await launch();
-    const old = await open(context, 'src/popup/index.html');
+    const old = await install(context, 'src/popup/index.html');
     expect(old.info.version).toBe('0.1.12');
     const popup = old.page;
     const video = 'button[data-category="video"]';
@@ -74,13 +70,12 @@ test('unpacked 0.1.12 preferences and identity survive a same-path Chromium upgr
     });
     const before = await snapshot(popup);
     expect(before.sync).not.toHaveProperty('excludeKeywords');
-    // Exercise an actual unpacked extension reload. Replacing files while the
-    // browser is closed races Chromium restoring its previous worker registration.
+    // Install at the original path without uninstalling or clearing data.
+    await popup.close();
     rmSync(extension, { recursive: true });
     cpSync('dist', extension, { recursive: true });
     console.log('Reloading the unpacked extension in place');
-    await popup.evaluate(() => { setTimeout(() => chrome.runtime.reload(), 0); });
-    const current = await open(context, 'popup.html');
+    const current = await install(context, 'popup.html');
     const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
     expect(current.info).toEqual({ id: old.info.id, version });
     expect(version).not.toBe(old.info.version);
@@ -108,7 +103,7 @@ test('unpacked 0.1.12 preferences and identity survive a same-path Chromium upgr
     await context.close();
     context = undefined;
     context = await launch();
-    const restarted = await open(context, 'popup.html', current.info.id);
+    const restarted = await install(context, 'popup.html');
     expect(restarted.info).toEqual(current.info);
     expect(await snapshot(restarted.page)).toEqual(after);
     await expect(restarted.page.locator(video)).toHaveText('Show');
