@@ -39,5 +39,12 @@ Node 24 available locally; installed browser checks require hosted CI.
   including 135 unit, 116 fixture, 73 security and 4 candidate tests. See
   the PR checks for authoritative results on the committed revision, including
   installed browser tests, screenshots and final package verification.
+- [PR #63](https://github.com/yasingedik/cleanedin/pull/63) uses Chromium's
+  unpacked installer in one temporary profile and checks a further save after
+  restart. Vite 8.4.4 restores the audit. On [36b8747](https://github.com/yasingedik/cleanedin/actions/runs/49950283282)
+  all 15 Chromium tests, Firefox 161 through shutdown and macOS registration
+  passed. Both Apple runners timed out at the six-minute iPhone host launch.
+  Log host and Safari launches separately, allow ten minutes per launch and
+  retain the PID, installed bundle, signature and both device requirements.
 - Review the PR against develop/modular-extension. Keep #32 through #36 open
   for live, device, signed upgrade and store evidence.

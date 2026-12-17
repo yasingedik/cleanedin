@@ -7,10 +7,18 @@ function sim(...args) {
   return execFileSync('xcrun', ['simctl', ...args], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'inherit'],
-    // A cold launch on a hosted runner can take longer than three minutes.
-    // Require the process ID even when launch is slow.
-    timeout: args[0] === 'launch' ? 360000 : 180000
+    // Cold launches on hosted iOS 26.2 runners exceeded six minutes.
+    // Keep other commands separately bounded by the original three minutes.
+    timeout: args[0] === 'launch' ? 600000 : 180000
   }).trim();
+}
+
+function launch(id, bundle) {
+  console.log('Launching', bundle);
+  const start = Date.now();
+  const output = sim('launch', id, bundle);
+  assert.match(output, /: [0-9]+$/);
+  console.log('Launched', bundle, 'in', Date.now() - start, 'ms');
 }
 
 function field(app, key) {
@@ -46,10 +54,10 @@ export function testSimulators({ app, bundle, extensionId }) {
       assert.equal(extensions.length, 1);
       const plugin = join(plugins, extensions[0]);
       assert.equal(field(plugin, 'CFBundleIdentifier'), extensionId);
-      assert.match(sim('launch', id, bundle), /: [0-9]+$/);
+      launch(id, bundle);
       const safari = 'com.apple.mobilesafari';
       const safariVersion = field(sim('get_app_container', id, safari, 'app'), 'CFBundleShortVersionString');
-      assert.match(sim('launch', id, safari), /: [0-9]+$/);
+      launch(id, safari);
       const entry = {
         family,
         model: device.deviceTypeIdentifier,
