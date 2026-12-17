@@ -103,6 +103,13 @@ version validation are distinct. Firefox Android and iOS are outside this target
    inspection only to locate the popup and stop/check the event page. The
    popup document opens in a tab. The embedded frame runs inside the feed.
    Neither a real account nor a live LinkedIn connection is used.
+4. The backup test uses the popup file input with WebDriver and clicks Export.
+   It downloads a real JSON backup to a fresh temporary directory, changes
+   a video rule and a local keyword filter, and imports the saved file.
+   It checks the reopened popup and reloaded feed after restoration and after
+   rejecting a newer schema. This tests the file input, not the native picker.
+   Temporary files are removed after Firefox exits. Only the outcomes and
+   browser/archive metadata go to `.output/firefox-evidence.json`.
 
 CI exercises three Mozilla Linux builds against the same candidate ZIP.
 The minimum is 128.0. ESR and stable resolve separately from Mozilla product

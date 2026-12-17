@@ -99,6 +99,7 @@ test('Firefox evidence must cover the floor, ESR and stable with one tested ZIP'
   const report = (target, release) => ({
     target, release, browserVersion: release.replace(/esr$/, ''),
     id: 'cleanedin@yasingedik.github.io', installedSmoke: 'passed',
+    backupRestore: 'passed', invalidImportPreserved: 'passed',
     sha256: 'a'.repeat(64), fixture: 'synthetic'
   });
   const reports = {
@@ -113,6 +114,7 @@ test('Firefox evidence must cover the floor, ESR and stable with one tested ZIP'
   assert.throws(() => check({ esr: reports.stable }));
   assert.throws(() => check({ esr: report('esr', '140.3.0') }));
   for (const invalid of [
+    { backupRestore: 'failed' }, { invalidImportPreserved: undefined },
     { browserVersion: '142.0' }, { installedSmoke: 'failed' }, { sha256: 'b'.repeat(64) }
   ]) assert.throws(() => check({ stable: { ...reports.stable, ...invalid } }));
 });

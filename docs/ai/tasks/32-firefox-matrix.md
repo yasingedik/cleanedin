@@ -23,4 +23,11 @@ fixture isolation and failure checks. Resolve the two npm conflicts with main at
 
 ## Validation and handoff
 
-Pending. Keep the manual matrix and signed upgrades open.
+Incorporate the existing backup branch at e82b57f. Require a downloaded backup
+round trip and preservation after an invalid import on each version. See
+[backup scenarios](32-firefox-backup.md). No profile or backup files in evidence.
+
+Node 24.24.0 context, doctor, and all 17 quick checks passed before integrating
+the backup checks. See [PR #65](https://github.com/yasingedik/cleanedin/pull/65)
+for the final source, CI runs and version results against develop/modular-extension.
+Keep the live matrix, enabled Safari, signed upgrades and distribution open.

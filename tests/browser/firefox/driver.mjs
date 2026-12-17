@@ -14,7 +14,7 @@ export async function waitFor(label, probe, timeout = 15000) {
 
 // Mozilla's WebDriver add-on and context endpoints. Start a fresh profile
 // and bind only to loopback. No privileges are added to the extension.
-export async function launch(port) {
+export async function launch(port, downloadDir) {
   const proc = spawn('geckodriver', ['--host', '127.0.0.1', '--port', '0', '--allow-system-access'], {
     stdio: ['ignore', 'pipe', 'pipe']
   });
@@ -72,6 +72,10 @@ export async function launch(port) {
             binary: process.env.FIREFOX_BINARY,
             args: ['-headless'],
             prefs: {
+              'browser.download.folderList': 2,
+              'browser.download.dir': downloadDir,
+              'browser.download.useDownloadDir': true,
+              'browser.helperApps.neverAsk.saveToDisk': 'application/json',
               'network.proxy.type': 1,
               'network.proxy.ssl': '127.0.0.1',
               'network.proxy.ssl_port': port,

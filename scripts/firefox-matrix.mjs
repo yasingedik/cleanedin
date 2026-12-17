@@ -8,6 +8,8 @@ export function verifyFirefox(reports, sha256) {
     assert.equal(report?.target, target, 'Missing or mislabeled Firefox ' + target);
     assert.equal(report.id, 'cleanedin@yasingedik.github.io');
     assert.equal(report.installedSmoke, 'passed');
+    assert.equal(report.backupRestore, 'passed');
+    assert.equal(report.invalidImportPreserved, 'passed');
     assert.equal(report.fixture, 'synthetic');
     assert.equal(report.sha256, sha256);
     assert.match(report.browserVersion, /^\d+\.\d+(\.\d+)?$/);
