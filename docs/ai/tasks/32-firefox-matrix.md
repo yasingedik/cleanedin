@@ -1,0 +1,26 @@
+# Installed Firefox version matrix
+
+[Firefox #32](https://github.com/yasingedik/cleanedin/issues/32) and the Firefox portion of
+[release checks #35](https://github.com/yasingedik/cleanedin/issues/35).
+Start from develop/modular-extension at 32b8eec after #57, #60, #61 and #63.
+Work on test/32-firefox-matrix. No live account, signing, tags or store uploads.
+
+## Acceptance plan
+
+| Criterion | Check | Evidence |
+| --- | --- | --- |
+| Add-on installation and background startup | Install the same MV3 ZIP in Firefox 128.0, current ESR and stable, check ID and save | CI Firefox jobs |
+| Storage, messaging, propagation, restarts, popup and injection | Verify both surfaces, stop and wake the event page and reload | Installed smoke on each version |
+| Navigation, filtering, Show once and saved choices | Run shared synthetic feed cases | Installed smoke on each version |
+| Current LinkedIn markup | Signed-in manual test | Pending |
+| Actual installed Firefox evidence | Require matching versions and archive digest before assembling the candidate | Candidate checks and CI reports |
+
+## Baseline and decisions
+
+The previous job exercised only the runner's default Firefox. Keep the actual driver,
+fixture isolation and failure checks. Resolve the two npm conflicts with main at
+4e1b998 (#64) while retaining the modular tools, candidate version and Vite 8.4.4.
+
+## Validation and handoff
+
+Pending. Keep the manual matrix and signed upgrades open.

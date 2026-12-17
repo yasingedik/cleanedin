@@ -15,8 +15,8 @@ version decision, final merge and store submissions.
    and fixed timestamps. Apple toolchain output and run metadata may differ.
 2. CI runs the [full harness](ai/README.md) including security, audit, the
    performance workload and installed Chromium against copies of the packaged
-   dist. Chrome and Edge ZIPs must match byte for byte. Firefox installs the
-   checked unsigned ZIP on a synthetic feed. Both Apple jobs unpack the same
+   dist. Chrome and Edge ZIPs must match byte for byte. Firefox 128.0, ESR and stable each install the
+   same checked unsigned ZIP on a synthetic feed. Both Apple jobs unpack the same
    Safari web ZIP and check embedded resources. No store credentials are used.
 3. Use **candidate-<commit>-<attempt>** from the successful run (30 days).
    Download and extract the Actions wrapper. Compare `shasum -a 256 candidate.json`
@@ -62,7 +62,7 @@ claims of verified support. No mobile Chrome, Firefox or native LinkedIn app.
 | --- | --- | --- |
 | Chrome 128 and current | Installed Playwright Chromium, worker restart, persistence | Branded builds, current store upgrade, live site |
 | Edge 128 and current | Identical Chromium payload | Branded builds, current store upgrade, live site |
-| Firefox 128, current ESR and stable | Temporary install, popup, event page wake and saved change | [Firefox checks](local-browser-testing.md#firefox-desktop-mv3-candidate), signed install/update and live site |
+| Firefox 128, current ESR and stable | Three temporary installs, popup document, event page wake and saved change | [Firefox checks](local-browser-testing.md#firefox-desktop-mv3-candidate), signed install/update and live site |
 | Safari 18 on macOS 15 and current | Xcode host and PluginKit registration | [Enable and test](../distribution/safari/README.md), signed install/update and live site |
 | Safari iOS 18 and current | iPhone simulator install and launch | [Mobile checks](../distribution/safari/mobile.md), enabled device, rotation, resume, site access and live site |
 | Safari iPadOS 18 and current | iPad simulator install and launch | Same checks on iPad, split view and keyboard |

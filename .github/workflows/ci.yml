@@ -51,6 +51,10 @@ jobs:
 
   firefox:
     needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [minimum, esr, stable]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -65,12 +69,14 @@ jobs:
           name: inputs-${{ github.run_attempt }}
           path: .output/candidate
       - run: node --input-type=module -e "import { prepare } from './scripts/prepare-input.mjs'; prepare('firefox')"
+      - name: Select and verify Mozilla Linux build
+        run: bash tests/browser/firefox/setup-linux.sh ${{ matrix.target }}
       - name: Install and exercise the Firefox add-on
         run: npm run test:firefox
       - uses: actions/upload-artifact@v4
         with:
-          name: evidence-firefox-${{ github.run_attempt }}
-          path: .output/firefox-evidence.json
+          name: evidence-firefox-${{ matrix.target }}-${{ github.run_attempt }}
+          path: .output/firefox-${{ matrix.target }}-evidence.json
           if-no-files-found: error
           retention-days: 14
 

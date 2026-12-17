@@ -69,6 +69,7 @@ export async function launch(port) {
           browserName: 'firefox',
           acceptInsecureCerts: true,
           'moz:firefoxOptions': {
+            binary: process.env.FIREFOX_BINARY,
             args: ['-headless'],
             prefs: {
               'network.proxy.type': 1,

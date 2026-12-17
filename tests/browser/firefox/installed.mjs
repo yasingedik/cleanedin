@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { feedSmoke } from '../feed-smoke.ts';
 import { launch, waitFor } from './driver.mjs';
@@ -93,16 +93,23 @@ async function exercise({ request, run, chrome }) {
   console.log('Event page wake, embedded edit and persistence passed');
 }
 
+const target = process.env.FIREFOX_TARGET;
+const release = process.env.FIREFOX_RELEASE;
+if (target) assert.ok(['minimum', 'esr', 'stable'].includes(target));
+const report = target ? `.output/firefox-${target}-evidence.json` : '.output/firefox-evidence.json';
+rmSync(report, { force: true });
 const proxy = await fixtureProxy();
 try {
   const driver = await launch(proxy.port);
   try {
+    if (target) assert.equal(driver.browserVersion, release.replace(/esr$/, ''), 'Unexpected Firefox binary');
     await exercise(driver);
   } finally {
     await driver.close();
   }
   const { browserVersion, platformName } = driver;
-  writeFileSync('.output/firefox-evidence.json', JSON.stringify({
+  writeFileSync(report, JSON.stringify({
+    target, release,
     id, browserVersion, platformName, sha256, fixture: 'synthetic', installedSmoke: 'passed'
   }, null, 2) + '\n');
 } finally {

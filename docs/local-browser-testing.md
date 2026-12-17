@@ -104,6 +104,19 @@ version validation are distinct. Firefox Android and iOS are outside this target
    popup document opens in a tab. The embedded frame runs inside the feed.
    Neither a real account nor a live LinkedIn connection is used.
 
+CI exercises three Mozilla Linux builds against the same candidate ZIP.
+The minimum is 128.0. ESR and stable resolve separately from Mozilla product
+details on each run. Each job verifies the downloaded archive against Mozilla's
+SHA512SUMS and passes its absolute path to geckodriver. The runtime version must
+match the selected release. To repeat a run with an existing Firefox binary,
+set FIREFOX_BINARY to its absolute path before running `npm run test:firefox`.
+Use a disposable, isolated test environment for the old browser.
+
+The three reports in the candidate's `firefox-evidence.json` are keyed by
+`minimum`, `esr` and `stable`. Compare each release, runtime version and ZIP
+digest. These checks cover a temporary install and event page restart. Browser
+restart with a signed add-on and the actual toolbar popup still need manual tests.
+
 ### Live acceptance record for #32 (pending)
 
 Use the same tested archive in a current, signed-in Firefox desktop test profile.
