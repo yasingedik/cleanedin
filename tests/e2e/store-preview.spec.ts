@@ -7,7 +7,7 @@ test('capture store previews with the installed controls and a synthetic feed', 
     const page = await session.context.newPage();
     await page.setViewportSize({ width: 1280, height: 800 });
     const url = 'https://www.linkedin.com/feed/';
-    await page.route('**/*', route => route.request().url() === url
+    await page.route(/^https?:/, route => route.request().url() === url
       ? route.fulfill({ contentType: 'text/html', path: 'tests/e2e/fixtures/store.html' })
       : route.abort());
     await page.goto(url);

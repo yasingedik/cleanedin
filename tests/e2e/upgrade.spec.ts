@@ -67,13 +67,11 @@ test('unpacked 0.1.12 preferences and identity survive a same-path Chromium upgr
     });
     const before = await snapshot(popup);
     expect(before.sync).not.toHaveProperty('excludeKeywords');
-    await context.close();
-    context = undefined;
-
-    // Keep the profile and path. Remove every old asset, including the old popup.
+    // Exercise an actual unpacked extension reload. Replacing files while the
+    // browser is closed races Chromium restoring its previous worker registration.
     rmSync(extension, { recursive: true });
     cpSync('dist', extension, { recursive: true });
-    context = await launch();
+    await popup.evaluate(() => chrome.runtime.reload());
     const current = await open(context, 'popup.html');
     const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
     expect(current.info).toEqual({ id: old.info.id, version });
@@ -92,10 +90,18 @@ test('unpacked 0.1.12 preferences and identity survive a same-path Chromium upgr
     await current.page.bringToFront();
     await current.page.locator(video).click();
     await expect(current.page.locator(video)).toHaveText('Show');
+    await expect.poll(() => snapshot(current.page)).toMatchObject({ sync: { categoryActions: { video: 'show' } } });
     await expect(current.page.getByRole('status')).toHaveText('Saved');
-    expect(await snapshot(current.page)).toMatchObject({ sync: { categoryActions: { video: 'show' } } });
     await expect(feed.locator('#post-video')).toBeVisible();
     await expect(feed.locator('#post-unknown')).toBeHidden();
+    const after = await snapshot(current.page);
+    await context.close();
+    context = undefined;
+    context = await launch();
+    const restarted = await open(context, 'popup.html');
+    expect(restarted.info).toEqual(current.info);
+    expect(await snapshot(restarted.page)).toEqual(after);
+    await expect(restarted.page.locator(video)).toHaveText('Show');
     console.log('Chromium', context.browser()?.version(), 'unpacked upgrade', old.info.version, 'to', version);
   } finally {
     await context?.close();
