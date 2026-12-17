@@ -36,3 +36,23 @@ it('shows a failed write in the popup and allows a durable retry', async () => {
   window.dispatchEvent(new Event('pagehide'));
   expect(fakeBrowser.storage.onChanged.hasListeners()).toBe(false);
 });
+
+it('does not update a closed popup after a pending save completes', async () => {
+  const html = readFileSync('entrypoints/popup/index.html', 'utf8');
+  document.body.innerHTML = new DOMParser().parseFromString(html, 'text/html').body.innerHTML;
+  const { startPopup } = await import('../../../src/popup');
+  const platform = createWebExtension(fakeBrowser);
+  const settings = createSettingsStorage(platform.storage);
+  const client = createSettingsClient(settings, platform.messaging);
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => { finish = resolve; });
+  const save = vi.fn(() => pending);
+  await startPopup({ ...client, save }, pageStorage);
+  document.querySelector<HTMLInputElement>('#enabled')!.click();
+  await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+  window.dispatchEvent(new Event('pagehide'));
+  finish();
+  await pending;
+  expect(document.querySelector('#status')!.textContent).toBe('');
+  expect(fakeBrowser.storage.onChanged.hasListeners()).toBe(false);
+});

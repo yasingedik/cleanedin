@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>CleanedIn · Sample feed</title>
+<style>
+  body { margin: 0; background: #eef4f6; color: #142f42; font: 17px/1.45 Arial, sans-serif; }
+  body > header { padding: 18px 50px; display: flex; align-items: center; justify-content: space-between;
+    background: #113754; color: white; font-size: 22px; font-weight: bold; }
+  header small { font-size: 13px; letter-spacing: 2px; text-transform: uppercase; color: #97e4dd; }
+  main { margin: 26px 64px 0 390px; }
+  main > h1 { font-size: 34px; line-height: 1.15; letter-spacing: -1px; margin: 0 0 8px; }
+  main > p { margin: 0 0 22px; color: #42586a; }
+  article { margin: 14px 0; padding: 16px 26px; border: 1px solid #d3dfe6;
+    background: white; border-radius: 14px; box-shadow: 0 3px 6px #173b5210; }
+  article header { display: flex; align-items: center; gap: 12px; font-weight: bold; }
+  article b { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
+    background: #c6eee6; color: #00594d; }
+  article:nth-of-type(3) b { background: #ede5ff; color: #55398b; }
+  article p { margin: 12px 0 0; }
+  article small { display: block; font-weight: normal; color: #506579; }
+</style>
+<header>CleanedIn <small>Sample feed · Fictional posts</small></header>
+<main>
+  <h1>Keep the conversations you care about.</h1>
+  <p>Adjust filters right in your feed. Use “Show once” to take a quick look.</p>
+  <section data-testid="mainFeed">
+    <article data-urn="urn:li:activity:71001">
+      <header><b>OS</b><div>Open Studio<small>Design community · 2h</small></div></header>
+      <p>What makes a great first contribution? Our team is hosting a workshop on writing clear project guides for new volunteers.</p>
+    </article>
+    <article data-urn="urn:li:activity:71002" data-sponsored-update="true">
+      <header><b>NC</b><div>North Coast<small>Promoted</small></div></header>
+      <p>Explore our new range of standing desks for small spaces.</p>
+    </article>
+    <article data-urn="urn:li:activity:71003">
+      <header><b>TL</b><div>Trail Lab<small>Engineering group · 4h</small></div></header>
+      <p>We just published our field notes on building offline maps. The biggest lesson? Test the entire hike in airplane mode.</p>
+    </article>
+    <article data-urn="urn:li:activity:71004" data-test-id="suggested-post">
+      <header><b>FG</b><div>Field Guide<small>Suggested</small></div></header>
+      <p>Three ways to make a team planning day more useful.</p>
+    </article>
+  </section>
+</main>
+</html>

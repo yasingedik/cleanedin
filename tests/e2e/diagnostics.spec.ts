@@ -11,6 +11,7 @@ test('the in-feed report contains only status, counts and timing before and afte
       chrome.storage.local.set({
         hiddenNames: ['Private Canary'],
         excludeKeywords: ['keywordcanary'],
+        excludeKeywordsAction: 'hide',
         debug: true
       })
     );
@@ -19,7 +20,7 @@ test('the in-feed report contains only status, counts and timing before and afte
       route.fulfill({
         contentType: 'text/html',
         body:
-          '<main><article data-urn="urn:li:activity:30012345" data-sponsored-update="true">FeedCanary</article>' +
+          '<main><article data-urn="urn:li:activity:30012345" data-sponsored-update="true">FeedCanary KeywordCanary <a href="#sample">Open post</a></article>' +
           '<div data-update-id="TrackingCanary"><header>Promoted</header> Unfamiliar</div></main>'
       })
     );
@@ -56,9 +57,21 @@ test('the in-feed report contains only status, counts and timing before and afte
       uncertain: 1,
       hidden: 1
     });
-    await page.getByRole('button', { name: 'Show once' }).press('Enter');
+    const badge = page.locator('.cleanedin-badge');
+    const reveal = badge.getByRole('button', { name: 'Show once' });
+    await expect(reveal).toHaveAccessibleDescription('Post hidden: ads/promoted');
+    await badge.locator('summary').press('Enter');
+    await expect(badge.locator('li')).toHaveText(['Category: ads/promoted', 'Excluded keyword found']);
+    await expect(badge).not.toContainText(/canary/i);
+    await popup.evaluate(() => chrome.storage.local.set({ debug: false }));
+    await expect(badge.locator('details')).toHaveCount(0);
+    await expect(reveal).toBeFocused();
+    const afterDebug = await downloadReport();
+    expect(afterDebug).toMatchObject({ tracked: 2, hidden: 1, extracted: 2, evaluations: 4 });
+    await reveal.press('Enter');
+    await expect(page.getByRole('link', { name: 'Open post' })).toBeFocused();
     await expect(page.locator('main article')).toBeVisible();
-    expect(await downloadReport()).toEqual({ ...report, hidden: 0 });
+    expect(await downloadReport()).toEqual({ ...afterDebug, hidden: 0 });
     await page.locator('main [data-update-id]').evaluate((node) => node.remove());
     await expect(panel.getByRole('status')).toHaveText('Feed detected');
   } finally {

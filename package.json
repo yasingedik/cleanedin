@@ -30,6 +30,8 @@
     "ai:check": "node scripts/ai-harness.mjs check",
     "test:harness": "node --test scripts/ai-harness.test.mjs",
     "test:candidate": "node --test scripts/candidate.test.mjs",
+    "preview:release": "node scripts/release-preview.mjs",
+    "preview:store": "playwright test tests/e2e/store-preview.spec.ts",
     "package:candidate": "node scripts/package-candidate.mjs",
     "build": "node scripts/build.mjs",
     "build:safari": "wxt build -b safari --mv3",
@@ -70,7 +72,7 @@
     "jsdom": "^29.1.1",
     "prettier": "^3.8.3",
     "typescript": "^6.0.3",
-    "vite": "^8.0.16",
+    "vite": "^8.4.4",
     "vitest": "^5.0.0",
     "wxt": "^0.21.5"
   },

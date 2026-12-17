@@ -22,13 +22,25 @@ test('unpacked 0.1.12 preferences and identity survive a same-path Chromium upgr
   let context: BrowserContext | undefined;
   const launch = () => chromium.launchPersistentContext(join(work, 'profile'), {
     headless: false,
-    args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension]
+    // Only the temporary test profile, over Playwright's private pipe.
+    args: ['--enable-unsafe-extension-debugging', '--disable-extensions-except=' + extension]
   });
-  async function open(browser: BrowserContext, path: string) {
-    const worker = browser.serviceWorkers()[0] ?? await browser.waitForEvent('serviceworker');
-    const id = new URL(worker.url()).host;
+  async function install(browser: BrowserContext, path: string) {
+    const cdp = await browser.browser()!.newBrowserCDPSession();
+    const { id } = await cdp.send('Extensions.loadUnpacked', { path: extension });
+    await cdp.detach();
+    console.log('Loaded unpacked extension', path);
+    return open(browser, path, id);
+  }
+  async function open(browser: BrowserContext, path: string, id: string) {
+    const script = path === 'popup.html' ? '/settings-worker.js' : '/background.js';
     const page = await browser.newPage();
     await page.goto('chrome-extension://' + id + '/' + path);
+    await page.waitForFunction(async (script) => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      return registration?.active?.state === 'activated' &&
+        new URL(registration.active.scriptURL).pathname === script;
+    }, script, { timeout: 15000 });
     const info = await page.evaluate(() => ({ id: chrome.runtime.id, version: chrome.runtime.getManifest().version }));
     return { page, info };
   }
@@ -41,7 +53,7 @@ test('unpacked 0.1.12 preferences and identity survive a same-path Chromium upgr
     cpSync(join(source, 'dist'), extension, { recursive: true });
 
     context = await launch();
-    const old = await open(context, 'src/popup/index.html');
+    const old = await install(context, 'src/popup/index.html');
     expect(old.info.version).toBe('0.1.12');
     const popup = old.page;
     const video = 'button[data-category="video"]';
@@ -58,14 +70,12 @@ test('unpacked 0.1.12 preferences and identity survive a same-path Chromium upgr
     });
     const before = await snapshot(popup);
     expect(before.sync).not.toHaveProperty('excludeKeywords');
-    await context.close();
-    context = undefined;
-
-    // Keep the profile and path. Remove every old asset, including the old popup.
+    // Install at the original path without uninstalling or clearing data.
+    await popup.close();
     rmSync(extension, { recursive: true });
     cpSync('dist', extension, { recursive: true });
-    context = await launch();
-    const current = await open(context, 'popup.html');
+    console.log('Reloading the unpacked extension in place');
+    const current = await install(context, 'popup.html');
     const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
     expect(current.info).toEqual({ id: old.info.id, version });
     expect(version).not.toBe(old.info.version);
@@ -74,19 +84,32 @@ test('unpacked 0.1.12 preferences and identity survive a same-path Chromium upgr
     await expect(current.page.locator('#excludeKeywords')).toHaveValue('plain');
     expect(await snapshot(current.page)).toEqual(before);
 
+    console.log('Upgraded popup retained storage and section state');
     const feed = await context.newPage();
     await feed.route('https://www.linkedin.com/**', route =>
       route.fulfill({ contentType: 'text/html', path: 'tests/e2e/fixtures/feed.html' }));
     await feed.goto('https://www.linkedin.com/feed/');
     await expect(feed.locator('#post-video')).toHaveClass(/cleanedin-hidden/);
     await expect(feed.locator('#post-unknown')).toHaveClass(/cleanedin-hidden/);
-    await Promise.all([
-      expect(current.page.locator('#status')).toHaveText('Saved'),
-      current.page.locator(video).click()
-    ]);
-    expect(await snapshot(current.page)).toMatchObject({ sync: { categoryActions: { video: 'show' } } });
+    await current.page.bringToFront();
+    await current.page.locator(video).click();
+    await expect(current.page.locator(video)).toHaveText('Show');
+    await expect.poll(() => snapshot(current.page)).toMatchObject({ sync: { categoryActions: { video: 'show' } } });
+    await expect(current.page.getByRole('status')).toHaveText('Saved');
     await expect(feed.locator('#post-video')).toBeVisible();
     await expect(feed.locator('#post-unknown')).toBeHidden();
+    console.log('Post-upgrade edit persisted and reached feed; restarting Chromium');
+    const after = await snapshot(current.page);
+    await context.close();
+    context = undefined;
+    context = await launch();
+    const restarted = await install(context, 'popup.html');
+    expect(restarted.info).toEqual(current.info);
+    expect(await snapshot(restarted.page)).toEqual(after);
+    await expect(restarted.page.locator(video)).toHaveText('Show');
+    await restarted.page.locator(video).click();
+    await expect(restarted.page.getByRole('status')).toHaveText('Saved');
+    expect(await snapshot(restarted.page)).toMatchObject({ sync: { categoryActions: { video: 'hide' } } });
     console.log('Chromium', context.browser()?.version(), 'unpacked upgrade', old.info.version, 'to', version);
   } finally {
     await context?.close();

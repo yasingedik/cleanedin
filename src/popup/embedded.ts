@@ -7,8 +7,9 @@ export function reportPanelSize(signal: AbortSignal) {
   if (!content) return;
   let lastHeight = 0;
   const report = () => {
+    if (signal.aborted) return;
     const message = heightMessage(content.getBoundingClientRect().height);
-    if (signal.aborted || message.height < 1 || message.height === lastHeight) return;
+    if (message.height < 1 || message.height === lastHeight) return;
     lastHeight = message.height;
     window.parent.postMessage(message, 'https://www.linkedin.com');
   };

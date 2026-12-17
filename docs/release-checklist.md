@@ -32,6 +32,24 @@ version decision, final merge and store submissions.
    not App Store uploads. Use the corresponding evidence JSON for Xcode, OS,
    signing and registration/launch details. Neither proves enabled Safari.
 
+## Offline review artifacts
+
+Run `npm run preview:release` after a clean quick check for the same commit.
+It checks the existing four inputs, listing IDs, digests, lockfile and versions.
+It extracts the matching `## [Unreleased] X.Y.Z candidate` or `## [X.Y.Z]`
+section from CHANGELOG.md. A tag run must match vX.Y.Z. CI adds
+`--complete` to check the final evidence and both native archives. Review
+`release-preview-<commit>-<attempt>` (notes and SHA256SUMS) separately from
+the candidate. Verify the trusted summary digest first, then from the extracted
+candidate directory use `shasum -a 256 -c ../review/SHA256SUMS`.
+
+Run `npm run preview:store` after building Chromium (under Xvfb on Linux).
+The full browser suite also captures two 1280×800 PNGs in
+`.output/store-preview/` and CI uploads `store-preview-<commit>-<attempt>`.
+Inspect the actual panel, ads, suggested filter and Show once on a fictional
+feed. These are draft images, not proof of live compatibility. Both preview
+commands work without publisher credentials and do not create tags or uploads.
+
 ## Required matrix
 
 Record the candidate digest, date, tester, OS, browser version, installation

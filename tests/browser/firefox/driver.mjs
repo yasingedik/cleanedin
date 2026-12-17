@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
+import { createInterface } from 'node:readline';
 import { once } from 'node:events';
 
 export async function waitFor(label, probe, timeout = 15000) {
@@ -15,8 +16,19 @@ export async function waitFor(label, probe, timeout = 15000) {
 // and bind only to loopback. No privileges are added to the extension.
 export async function launch(port) {
   const proc = spawn('geckodriver', ['--host', '127.0.0.1', '--port', '0', '--allow-system-access'], {
-    stdio: ['ignore', 'pipe', 'inherit']
+    stdio: ['ignore', 'pipe', 'pipe']
   });
+  // Firefox diagnostics can arrive on either stream during DELETE /session.
+  let extensionError = false;
+  for (const stream of [proc.stdout, proc.stderr]) {
+    createInterface({ input: stream }).on('line', (line) => {
+      if (stream === proc.stderr) console.error(line);
+      if (line.includes('JavaScript error: moz-extension://')) {
+        extensionError = true;
+        if (stream === proc.stdout) console.error(line);
+      }
+    });
+  }
   let endpoint, session;
   const closed = once(proc, 'close');
   async function request(path, body, method = body ? 'POST' : 'GET') {
@@ -37,6 +49,7 @@ export async function launch(port) {
       proc.kill();
       await closed;
     }
+    if (extensionError) throw new Error('Firefox reported an extension JavaScript error');
   }
   try {
     proc.stdout.setEncoding('utf8');
