@@ -62,7 +62,7 @@ claims of verified support. No mobile Chrome, Firefox or native LinkedIn app.
 | --- | --- | --- |
 | Chrome 128 and current | Installed Playwright Chromium, worker restart, persistence | Branded builds, current store upgrade, live site |
 | Edge 128 and current | Identical Chromium payload | Branded builds, current store upgrade, live site |
-| Firefox 128, current ESR and stable | Temporary install, popup, event page wake and saved change | [Firefox checks](local-browser-testing.md#firefox-desktop-mv3-candidate), signed install/update and live site |
+| Firefox 128, current ESR and stable | Temporary install, popup, event page wake, downloaded backup restore and invalid import rejection | [Firefox checks](local-browser-testing.md#firefox-desktop-mv3-candidate), signed install/update and live site |
 | Safari 18 on macOS 15 and current | Xcode host and PluginKit registration | [Enable and test](../distribution/safari/README.md), signed install/update and live site |
 | Safari iOS 18 and current | iPhone simulator install and launch | [Mobile checks](../distribution/safari/mobile.md), enabled device, rotation, resume, site access and live site |
 | Safari iPadOS 18 and current | iPad simulator install and launch | Same checks on iPad, split view and keyboard |

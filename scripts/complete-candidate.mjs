@@ -23,7 +23,10 @@ assert.ok(report.checks.every((c) => c.status === 'passed'));
 assert.equal(evidence('performance.json').source.head, revision);
 const firefox = evidence('firefox-evidence.json');
 assert.equal(firefox.id, 'cleanedin@yasingedik.github.io');
+assert.equal(firefox.fixture, 'synthetic');
 assert.equal(firefox.installedSmoke, 'passed');
+assert.equal(firefox.backupRestore, 'passed');
+assert.equal(firefox.invalidImportPreserved, 'passed');
 assert.equal(firefox.sha256, record.sha256[filename('firefox', version)]);
 
 const files = ['full.json', 'performance.json', 'firefox-evidence.json'];

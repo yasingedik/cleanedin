@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
+import { checkBackup } from './backup.mjs';
 import { feedSmoke } from '../feed-smoke.ts';
 import { launch, waitFor } from './driver.mjs';
 import { fixtureProxy } from './fixture.mjs';
@@ -11,7 +13,8 @@ const id = 'cleanedin@yasingedik.github.io';
 const sha256 = createHash('sha256').update(readFileSync(path)).digest('hex');
 console.log('Archive SHA256', sha256);
 
-async function exercise({ request, run, chrome }) {
+async function exercise(driver, downloads) {
+  const { request, run, chrome } = driver;
   assert.equal(await request('/moz/addon/install', { path, temporary: true }), id);
   const policy = 'const policy = WebExtensionPolicy.getByID(arguments[0]);';
   const state = () => chrome(policy + 'return policy.extension.backgroundState;', id);
@@ -91,20 +94,27 @@ async function exercise({ request, run, chrome }) {
   await request('/refresh', {});
   await check('reloaded feed retains both rules', video + ' && ' + ad);
   console.log('Event page wake, embedded edit and persistence passed');
+  await checkBackup(driver, { downloads, feed, popup: handle });
 }
 
+const evidencePath = '.output/firefox-evidence.json';
+rmSync(evidencePath, { force: true });
 const proxy = await fixtureProxy();
+let downloads;
 try {
-  const driver = await launch(proxy.port);
+  downloads = mkdtempSync(resolve(tmpdir(), 'cleanedin-firefox-backup-'));
+  const driver = await launch(proxy.port, downloads);
   try {
-    await exercise(driver);
+    await exercise(driver, downloads);
   } finally {
     await driver.close();
   }
   const { browserVersion, platformName } = driver;
-  writeFileSync('.output/firefox-evidence.json', JSON.stringify({
-    id, browserVersion, platformName, sha256, fixture: 'synthetic', installedSmoke: 'passed'
+  writeFileSync(evidencePath, JSON.stringify({
+    id, browserVersion, platformName, sha256, fixture: 'synthetic',
+    installedSmoke: 'passed', backupRestore: 'passed', invalidImportPreserved: 'passed'
   }, null, 2) + '\n');
 } finally {
   proxy.close();
+  if (downloads) rmSync(downloads, { recursive: true, force: true });
 }
