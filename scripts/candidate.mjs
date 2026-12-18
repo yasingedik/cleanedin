@@ -7,6 +7,21 @@ export const listings = {
   chrome: 'bkehbcmkfalhkfofndlcnpnjdefdgjjp',
   edge: 'ghahgjdkejpbbdomfmbbikcdejlpnomf'
 };
+export const desktopFloors = {
+  chrome: 'Google Chrome for Testing 128.0.6613.137',
+  edge: 'Microsoft Edge 128.0.2739.42'
+};
+
+export function verifyDesktopFloor(report, target, record) {
+  assert.ok(Object.hasOwn(desktopFloors, target));
+  assert.equal(report.target, target);
+  assert.equal(report.browser, desktopFloors[target]);
+  assert.equal(report.revision, record.revision);
+  assert.equal(report.sha256, record.sha256[filename(target, record.version)]);
+  assert.equal(report.fixture, 'synthetic');
+  assert.equal(report.startupAndNavigation, 'passed');
+}
+
 export const targets = ['chrome', 'edge', 'firefox', 'safari'];
 export const digest = (bytes) =>
   createHash('sha256').update(bytes).digest('hex');
@@ -46,6 +61,7 @@ export function verify(
       'safari-evidence.json',
       'safari-mobile-evidence.json',
       'firefox-evidence.json',
+      ...Object.keys(desktopFloors).map((target) => target + '-minimum.json'),
       'full.json',
       'performance.json'
     );

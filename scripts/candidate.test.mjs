@@ -1,3 +1,4 @@
+import { verifyFirefox } from './firefox-matrix.mjs';
 import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,6 +8,8 @@ import { releaseNotes } from './release-preview.mjs';
 import { archive } from './web-archive.mjs';
 import {
   checksums,
+  desktopFloors,
+  verifyDesktopFloor,
   filename,
   listings,
   targets,
@@ -92,4 +95,42 @@ test('preview isolates one version and refuses missing, duplicate or mismatched 
   assert.throws(() => releaseNotes(source, version, 'v1.2.4'), /Tag/);
   assert.throws(() => releaseNotes(source, '1.2.4'), /exactly one/);
   assert.throws(() => releaseNotes(section + section, version), /exactly one/);
+});
+
+test('Firefox evidence must cover the floor, ESR and stable with one tested ZIP', () => {
+  const report = (target, release) => ({
+    target, release, browserVersion: release.replace(/esr$/, ''),
+    id: 'cleanedin@yasingedik.github.io', installedSmoke: 'passed',
+    backupRestore: 'passed', invalidImportPreserved: 'passed',
+    sha256: 'a'.repeat(64), fixture: 'synthetic'
+  });
+  const reports = {
+    minimum: report('minimum', '128.0'),
+    esr: report('esr', '140.3.0esr'),
+    stable: report('stable', '143.0.1')
+  };
+  const check = (changes) => verifyFirefox({ ...reports, ...changes }, reports.minimum.sha256);
+  check({});
+  assert.throws(() => check({ esr: undefined }));
+  assert.throws(() => check({ minimum: report('minimum', '129.0') }));
+  assert.throws(() => check({ esr: reports.stable }));
+  assert.throws(() => check({ esr: report('esr', '140.3.0') }));
+  for (const invalid of [
+    { backupRestore: 'failed' }, { invalidImportPreserved: undefined },
+    { browserVersion: '142.0' }, { installedSmoke: 'failed' }, { sha256: 'b'.repeat(64) }
+  ]) assert.throws(() => check({ stable: { ...reports.stable, ...invalid } }));
+});
+
+test('desktop minimum reports must match the browser, source and tested ZIP', () => {
+  const hash = 'a'.repeat(64);
+  const record = { version, revision, sha256: { [filename('edge', version)]: hash } };
+  const report = {
+    target: 'edge', browser: desktopFloors.edge, revision, sha256: hash,
+    fixture: 'synthetic', startupAndNavigation: 'passed'
+  };
+  verifyDesktopFloor(report, 'edge', record);
+  for (const change of [
+    { target: 'chrome' }, { browser: desktopFloors.chrome }, { revision: 'b'.repeat(40) },
+    { sha256: 'b'.repeat(64) }, { startupAndNavigation: 'failed' }
+  ]) assert.throws(() => verifyDesktopFloor({ ...report, ...change }, 'edge', record));
 });

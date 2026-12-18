@@ -3,6 +3,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createInterface } from 'node:readline';
 import { once } from 'node:events';
 
+export function extensionScriptFailed(line) {
+  return line.includes('JavaScript error: moz-extension://') ||
+    (line.includes('JavaScript warning: moz-extension://') && line.includes('Script terminated by timeout'));
+}
+
 export async function waitFor(label, probe, timeout = 15000) {
   const end = Date.now() + timeout;
   do {
@@ -14,7 +19,7 @@ export async function waitFor(label, probe, timeout = 15000) {
 
 // Mozilla's WebDriver add-on and context endpoints. Start a fresh profile
 // and bind only to loopback. No privileges are added to the extension.
-export async function launch(port) {
+export async function launch(port, downloadDir) {
   const proc = spawn('geckodriver', ['--host', '127.0.0.1', '--port', '0', '--allow-system-access'], {
     stdio: ['ignore', 'pipe', 'pipe']
   });
@@ -23,7 +28,7 @@ export async function launch(port) {
   for (const stream of [proc.stdout, proc.stderr]) {
     createInterface({ input: stream }).on('line', (line) => {
       if (stream === proc.stderr) console.error(line);
-      if (line.includes('JavaScript error: moz-extension://')) {
+      if (extensionScriptFailed(line)) {
         extensionError = true;
         if (stream === proc.stdout) console.error(line);
       }
@@ -49,7 +54,7 @@ export async function launch(port) {
       proc.kill();
       await closed;
     }
-    if (extensionError) throw new Error('Firefox reported an extension JavaScript error');
+    if (extensionError) throw new Error('Firefox reported an extension JavaScript error or timeout');
   }
   try {
     proc.stdout.setEncoding('utf8');
@@ -69,8 +74,13 @@ export async function launch(port) {
           browserName: 'firefox',
           acceptInsecureCerts: true,
           'moz:firefoxOptions': {
+            binary: process.env.FIREFOX_BINARY,
             args: ['-headless'],
             prefs: {
+              'browser.download.folderList': 2,
+              'browser.download.dir': downloadDir,
+              'browser.download.useDownloadDir': true,
+              'browser.helperApps.neverAsk.saveToDisk': 'application/json',
               'network.proxy.type': 1,
               'network.proxy.ssl': '127.0.0.1',
               'network.proxy.ssl_port': port,

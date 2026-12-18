@@ -81,6 +81,26 @@ Use `npm run build` and load `dist/` for acceptance tests.
 - Extension not loading:
   - Ensure you selected `dist/` (not project root).
 
+## Chrome and Edge 128
+
+The desktop minimum jobs verify the candidate record, unpack the Chrome or Edge
+ZIP unchanged and run the existing startup and navigation tests. Each test
+uses a fresh profile. Playwright fulfills LinkedIn requests from the fixture
+and the browser proxy rejects other external traffic. Use these old browsers
+only on disposable test runners.
+
+To repeat a job in a clean Linux checkout after `npm ci` and `npm run ai:check`,
+point `CLEANEDIN_BROWSER_BINARY` to the exact executable from
+[setup-linux.sh](../tests/browser/chromium/setup-linux.sh) and run
+`xvfb-run --auto-servernum node tests/browser/chromium/minimum.mjs chrome`
+or replace `chrome` with `edge`. The CI installer extracts vendor archives
+after SHA-256 verification and never installs a system package. Use a fresh
+checkout if the current revision differs from the one in the bundle.
+
+Chrome for Testing 128.0.6613.137 and Edge 128.0.2739.42 exercise unpacked
+extensions. Record live, current branded browser and signed upgrade results
+separately.
+
 ## Firefox desktop MV3 candidate
 
 Target Firefox 128 and later on desktop. The floor is a compatibility target;
@@ -95,14 +115,39 @@ version validation are distinct. Firefox Android and iOS are outside this target
    `cleanedin@yasingedik.github.io`. Allow access to www.linkedin.com in
    the extension permissions if needed. Reload existing tabs after install.
    The temporary install ends on browser exit. This is not a signed release.
-3. For automation use current desktop Firefox, geckodriver 0.36+ supporting
+3. For automation use current desktop Firefox, geckodriver 0.37.1 with
    --allow-system-access, and OpenSSL on PATH (CI: ubuntu-24.04).
+   With Firefox 162.0.1, geckodriver 0.36.0 failed to enter the browser context.
    Run `npm run test:firefox` after building. This uses a fresh headless
    profile, a loopback fixture proxy and an ephemeral test certificate.
    The driver installs the unmodified archive and uses privileged Firefox
    inspection only to locate the popup and stop/check the event page. The
    popup document opens in a tab. The embedded frame runs inside the feed.
    Neither a real account nor a live LinkedIn connection is used.
+4. The backup test uses the popup file input with WebDriver and clicks Export.
+   It downloads a real JSON backup to a fresh temporary directory, changes
+   a video rule and a local keyword filter, and imports the saved file.
+   It checks the reopened popup and reloaded feed after restoration and after
+   rejecting a newer schema. This tests the file input, not the native picker.
+   Temporary files are removed after Firefox exits. Only the outcomes and
+   browser/archive metadata go to `.output/firefox-evidence.json`.
+5. The driver closes the popup tab, checks the restored filters on the feed,
+   returns to Jobs and verifies that hidden posts are visible and the panel
+   and badges are gone. Extension script errors and timeout warnings through
+   shutdown fail the test, even if earlier assertions passed.
+
+CI exercises three Mozilla Linux builds against the same candidate ZIP.
+The minimum is 128.0. ESR and stable resolve separately from Mozilla product
+details on each run. Each job verifies the downloaded archive against Mozilla's
+SHA512SUMS and passes its absolute path to geckodriver. The runtime version must
+match the selected release. To repeat a run with an existing Firefox binary,
+set FIREFOX_BINARY to its absolute path before running `npm run test:firefox`.
+Use a disposable, isolated test environment for the old browser.
+
+The three reports in the candidate's `firefox-evidence.json` are keyed by
+`minimum`, `esr` and `stable`. Compare each release, runtime version and ZIP
+digest. These checks cover a temporary install and event page restart. Browser
+restart with a signed add-on and the actual toolbar popup still need manual tests.
 
 ### Live acceptance record for #32 (pending)
 

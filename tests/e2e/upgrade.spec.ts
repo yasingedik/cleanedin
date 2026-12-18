@@ -57,6 +57,13 @@ test('unpacked 0.1.12 preferences and identity survive a same-path Chromium upgr
     expect(old.info.version).toBe('0.1.12');
     const popup = old.page;
     const video = 'button[data-category="video"]';
+    // Worker activation precedes 0.1.12's asynchronous onInstalled writes.
+    // Wait for both stores before editing, then load the persisted defaults.
+    await expect.poll(() => snapshot(popup)).toMatchObject({
+      sync: { categoryActions: { video: 'show' } },
+      local: { schemaVersion: 6, excludeKeywords: [], excludeKeywordsAction: 'off' }
+    });
+    await popup.reload();
     await expect(popup.locator(video)).toHaveText('Show');
     await popup.locator(video).click();
     await expect.poll(() => snapshot(popup)).toMatchObject({ sync: { categoryActions: { video: 'hide' } } });
@@ -65,10 +72,19 @@ test('unpacked 0.1.12 preferences and identity survive a same-path Chromium upgr
     await popup.locator('#excludeKeywords').press('Tab');
     await expect.poll(() => snapshot(popup)).toMatchObject({ local: { excludeKeywords: ['plain'] } });
     await popup.locator('#excludeKeywordsAction').click();
-    await expect.poll(() => snapshot(popup)).toMatchObject({
+    // The old popup saves the entire form for every edit. A video value seen
+    // before the keyword edits alone does not establish an upgrade baseline.
+    const seeded = {
+      sync: { categoryActions: { video: 'hide' } },
       local: { excludeKeywordsAction: 'hide', excludeKeywords: ['plain'], schemaVersion: 6 }
-    });
+    };
+    await expect.poll(() => snapshot(popup)).toMatchObject(seeded);
+    await popup.reload();
+    await expect(popup.locator(video)).toHaveText('Hide');
+    await expect(popup.locator('#excludeKeywords')).toHaveValue('plain');
+    await expect(popup.locator('#excludeKeywordsAction')).toHaveAttribute('data-action', 'hide');
     const before = await snapshot(popup);
+    expect(before).toMatchObject(seeded);
     expect(before.sync).not.toHaveProperty('excludeKeywords');
     // Install at the original path without uninstalling or clearing data.
     await popup.close();
@@ -79,6 +95,7 @@ test('unpacked 0.1.12 preferences and identity survive a same-path Chromium upgr
     const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
     expect(current.info).toEqual({ id: old.info.id, version });
     expect(version).not.toBe(old.info.version);
+    expect(await snapshot(current.page), 'stored values immediately after upgrade').toEqual(before);
     await expect(current.page.locator(video)).toHaveText('Hide');
     await expect(current.page.locator('#excludeKeywords')).toBeVisible();
     await expect(current.page.locator('#excludeKeywords')).toHaveValue('plain');

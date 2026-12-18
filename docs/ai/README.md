@@ -143,7 +143,9 @@ Both quick and full also build Safari web assets. The macOS job runs `npm run pa
 The macOS job also runs `npm run package:safari:ios -- --simulate`. Its [iPhone/iPad evidence](../../distribution/safari/mobile.md) covers installation and launch only. The Chromium touch test is a shared UI regression check.
 
 Both quick and full build Firefox and run its artifact checks. The separate
-Firefox CI job runs `npm run test:firefox` against the unsigned zip. See
+Firefox CI jobs run `npm run test:firefox` on 128.0, ESR and stable against the same unsigned zip. The
+backup and invalid import checks use synthetic files outside the checkout.
+The candidate job requires both results and the tested ZIP digest for each version. See
 [setup and live checks](../local-browser-testing.md#firefox-desktop-mv3-candidate).
 
 Quick and full run `test:candidate` and `package:candidate` after the three
@@ -161,4 +163,4 @@ the renderer heap, DOM and listeners after garbage collection. Read
 (posts = 0) is off route with the fixture still present. Counts cover the
 renderer, not only the extension. Heap and elapsed time are observations,
 not benchmarks for real devices. Installed Firefox fails on extension script
-errors through browser shutdown, before writing success evidence.
+errors and timeout warnings through browser shutdown, before writing success evidence.
