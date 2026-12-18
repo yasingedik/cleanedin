@@ -51,6 +51,7 @@ test('touch controls stay compact across rotation, resume and tablet sizes', asy
     await expect(frame.locator('details[data-section-key="keywords"]')).not.toHaveAttribute('open', '');
     await expect(page.locator('#post-video')).toBeHidden();
     for (const [width, height] of [
+      [320, 480],
       [844, 390],
       [820, 1180],
       [1180, 820],
@@ -63,6 +64,20 @@ test('touch controls stay compact across rotation, resume and tablet sizes', asy
       await expect(close).toBeVisible();
       await expect(video).toHaveText('Hide');
     }
+    // Approximate split view and lost height with a keyboard open.
+    // Keep the editor focused through resize and resume, then commit on blur.
+    const keywords = frame.locator('details[data-section-key="keywords"]');
+    await keywords.evaluate((section: HTMLDetailsElement) => { section.open = true; });
+    const draft = frame.locator('#excludeKeywords');
+    await draft.fill('split view');
+    await page.setViewportSize({ width: 375, height: 300 });
+    await page.evaluate(() => document.dispatchEvent(new Event('resume')));
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveValue('split view');
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await draft.press('Tab');
+    await expect(frame.locator('#status')).toHaveText('Saved');
+    await page.setViewportSize({ width: 390, height: 844 });
     await close.tap();
     await page.evaluate(() => document.dispatchEvent(new Event('resume')));
     await expect(host).toHaveCount(1);
@@ -71,6 +86,7 @@ test('touch controls stay compact across rotation, resume and tablet sizes', asy
     await expect(page.locator('#post-video')).toBeHidden();
     await open.tap();
     await expect(video).toHaveText('Hide');
+    await expect(draft).toHaveValue('split view');
     await close.tap();
     // Exercise the standalone extension document for file interactions.
     // Keep the feed open to independently verify both writes.
