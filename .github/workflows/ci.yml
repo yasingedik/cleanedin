@@ -170,6 +170,11 @@ jobs:
         run: node scripts/complete-candidate.mjs
       - name: Verify release packages and generate review notes without publishing
         run: npm run preview:release -- --complete
+      - name: Build review drafts and reproduce Firefox from the reviewer archive
+        run: |
+          node --test scripts/review-kit.test.mjs
+          node scripts/review-kit.mjs --complete
+          sha256sum .output/review/kit/* >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: release-preview-${{ github.sha }}-${{ github.run_attempt }}
