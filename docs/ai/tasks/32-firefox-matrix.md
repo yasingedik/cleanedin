@@ -46,3 +46,14 @@ check that the actual browser, revision and ZIP hash match before bundling
 each report. Reject a failed, mislabeled or stale report in candidate tests.
 See the [reproduction steps](../../local-browser-testing.md#chrome-and-edge-128).
 The signed Chrome and Edge update checks still require their store channels.
+
+## Upgrade baseline
+
+The [PR test on bcb33e0](https://github.com/yasingedik/cleanedin/actions/runs/50188940294/job/154780944735)
+showed Show instead of Hide after replacing 0.1.12. The branch run passed.
+The old test checked video before later full-form saves and did not verify
+the final input to the upgrade. The failure alone cannot distinguish a stale
+seed from lost data. Check both initial stores before editing, confirm all
+seeded rules together and reopen the old popup before replacing files.
+Compare storage immediately after replacement as well as after hydration.
+Keep the original identity, filtering, save and restart expectations.
