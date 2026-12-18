@@ -8,6 +8,8 @@ import { releaseNotes } from './release-preview.mjs';
 import { archive } from './web-archive.mjs';
 import {
   checksums,
+  desktopFloors,
+  verifyDesktopFloor,
   filename,
   listings,
   targets,
@@ -117,4 +119,18 @@ test('Firefox evidence must cover the floor, ESR and stable with one tested ZIP'
     { backupRestore: 'failed' }, { invalidImportPreserved: undefined },
     { browserVersion: '142.0' }, { installedSmoke: 'failed' }, { sha256: 'b'.repeat(64) }
   ]) assert.throws(() => check({ stable: { ...reports.stable, ...invalid } }));
+});
+
+test('desktop minimum reports must match the browser, source and tested ZIP', () => {
+  const hash = 'a'.repeat(64);
+  const record = { version, revision, sha256: { [filename('edge', version)]: hash } };
+  const report = {
+    target: 'edge', browser: desktopFloors.edge, revision, sha256: hash,
+    fixture: 'synthetic', startupAndNavigation: 'passed'
+  };
+  verifyDesktopFloor(report, 'edge', record);
+  for (const change of [
+    { target: 'chrome' }, { browser: desktopFloors.chrome }, { revision: 'b'.repeat(40) },
+    { sha256: 'b'.repeat(64) }, { startupAndNavigation: 'failed' }
+  ]) assert.throws(() => verifyDesktopFloor({ ...report, ...change }, 'edge', record));
 });

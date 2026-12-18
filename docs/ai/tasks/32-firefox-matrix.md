@@ -36,3 +36,13 @@ timeouts through driver shutdown. No change to the extension or permissions.
 Node 24.24.0 context, doctor and all 17 quick checks passed on 60aa1d7. See [PR #65](https://github.com/yasingedik/cleanedin/pull/65)
 for the final source, CI runs and version results against develop/modular-extension.
 Keep the live matrix, enabled Safari, signed upgrades and distribution open.
+
+## Desktop minimum checks for [#35](https://github.com/yasingedik/cleanedin/issues/35)
+
+Use the same candidate workflow to test Chrome for Testing 128 and Edge 128.
+The local runner denied Chromium's startup socket before extension loading.
+Run the two production-manifest suites on Ubuntu with no site access and
+check that the actual browser, revision and ZIP hash match before bundling
+each report. Reject a failed, mislabeled or stale report in candidate tests.
+See the [reproduction steps](../../local-browser-testing.md#chrome-and-edge-128).
+The signed Chrome and Edge update checks still require their store channels.

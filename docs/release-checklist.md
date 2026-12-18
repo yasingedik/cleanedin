@@ -15,7 +15,11 @@ version decision, final merge and store submissions.
    and fixed timestamps. Apple toolchain output and run metadata may differ.
 2. CI runs the [full harness](ai/README.md) including security, audit, the
    performance workload and installed Chromium against copies of the packaged
-   dist. Chrome and Edge ZIPs must match byte for byte. Firefox 128.0, ESR and stable each install the
+   dist. Chrome and Edge ZIPs must match byte for byte. The two
+   [desktop minimum jobs](local-browser-testing.md#chrome-and-edge-128) run
+   startup and navigation against the unpacked archives. Verify the browser,
+   source and digest in chrome-minimum.json and edge-minimum.json.
+   Firefox 128.0, ESR and stable each install the
    same checked unsigned ZIP on a synthetic feed. Both Apple jobs unpack the same
    Safari web ZIP and check embedded resources. No store credentials are used.
 3. Use **candidate-<commit>-<attempt>** from the successful run (30 days).
@@ -23,7 +27,7 @@ version decision, final merge and store submissions.
    with the candidate job summary. In that directory verify all files with
    `jq -r '.sha256 | to_entries[] | "\(.value)  \(.key)"' candidate.json | shasum -a 256 -c -`.
    Inspect the version, source SHA (PRs use the test merge), lock hash, run,
-   attempt, listings, full.json, performance.json and three platform reports.
+   attempt, listings, full.json, performance.json and five platform reports.
    Reject missing/extra files, changed hashes, secrets or private data. Archive
    the reviewed bundle and digest before expiry. Rerun **all jobs** together;
    never combine attempts or relabel a different commit.
@@ -60,8 +64,8 @@ claims of verified support. No mobile Chrome, Firefox or native LinkedIn app.
 
 | Target | Automated evidence per run | Still required |
 | --- | --- | --- |
-| Chrome 128 and current | Installed Playwright Chromium, worker restart, persistence | Branded builds, current store upgrade, live site |
-| Edge 128 and current | Identical Chromium payload | Branded builds, current store upgrade, live site |
+| Chrome 128 and current | Chrome for Testing 128 startup and navigation, Chromium worker restart and persistence | Branded builds, current store upgrade, live site |
+| Edge 128 and current | Edge 128 startup and navigation | Current Edge, current store upgrade, live site |
 | Firefox 128, current ESR and stable | Three temporary installs, popup document, event page wake, saved change, downloaded backup restore and invalid import rejection | [Firefox checks](local-browser-testing.md#firefox-desktop-mv3-candidate), signed install/update and live site |
 | Safari 18 on macOS 15 and current | Xcode host and PluginKit registration | [Enable and test](../distribution/safari/README.md), signed install/update and live site |
 | Safari iOS 18 and current | iPhone simulator install and launch | [Mobile checks](../distribution/safari/mobile.md), enabled device, rotation, resume, site access and live site |

@@ -81,6 +81,26 @@ Use `npm run build` and load `dist/` for acceptance tests.
 - Extension not loading:
   - Ensure you selected `dist/` (not project root).
 
+## Chrome and Edge 128
+
+The desktop minimum jobs verify the candidate record, unpack the Chrome or Edge
+ZIP unchanged and run the existing startup and navigation tests. Each test
+uses a fresh profile. Playwright fulfills LinkedIn requests from the fixture
+and the browser proxy rejects other external traffic. Use these old browsers
+only on disposable test runners.
+
+To repeat a job in a clean Linux checkout after `npm ci` and `npm run ai:check`,
+point `CLEANEDIN_BROWSER_BINARY` to the exact executable from
+[setup-linux.sh](../tests/browser/chromium/setup-linux.sh) and run
+`xvfb-run --auto-servernum node tests/browser/chromium/minimum.mjs chrome`
+or replace `chrome` with `edge`. The CI installer extracts vendor archives
+after SHA-256 verification and never installs a system package. Use a fresh
+checkout if the current revision differs from the one in the bundle.
+
+Chrome for Testing 128.0.6613.137 and Edge 128.0.2739.42 exercise unpacked
+extensions. Record live, current branded browser and signed upgrade results
+separately.
+
 ## Firefox desktop MV3 candidate
 
 Target Firefox 128 and later on desktop. The floor is a compatibility target;

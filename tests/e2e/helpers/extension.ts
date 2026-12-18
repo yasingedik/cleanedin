@@ -37,7 +37,11 @@ function buildTestExtensionDir(allowLocalhost: boolean): {
   popupPath: string;
   cleanup: () => void;
 } {
-  const distPath = resolve('dist');
+  const input = process.env.CLEANEDIN_BROWSER_INPUT;
+  if (input && (allowLocalhost || !process.env.CLEANEDIN_BROWSER_BINARY)) {
+    throw new Error('Candidate smoke requires a browser binary and the original manifest');
+  }
+  const distPath = resolve(input || 'dist');
   if (!existsSync(distPath)) {
     throw new Error('dist/ not found. Run `npm run build` before e2e tests.');
   }
@@ -86,6 +90,11 @@ export async function launchExtensionSession({ allowLocalhost = true, mobile = f
     // Use full Chromium (extension support), without a desktop window's
     // minimum width scaling the touch coordinates of a narrow viewport.
     headless: mobile,
+    ...(process.env.CLEANEDIN_BROWSER_INPUT && {
+      executablePath: process.env.CLEANEDIN_BROWSER_BINARY,
+      // The tests fulfill every LinkedIn navigation from the local fixture.
+      proxy: { server: 'http://127.0.0.1:1' }
+    }),
     ...(mobile && { channel: 'chromium', isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } }),
     args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`]
   });

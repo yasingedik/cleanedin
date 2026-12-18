@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { copyFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checksums, filename, json, verify } from './candidate.mjs';
+import { checksums, desktopFloors, filename, json, verify, verifyDesktopFloor } from './candidate.mjs';
 import { dir, expected } from './prepare-input.mjs';
 import { firefoxTargets, verifyFirefox } from './firefox-matrix.mjs';
 import { checkPlan } from './ai-harness.mjs';
@@ -29,6 +29,11 @@ verifyFirefox(firefox, record.sha256[filename('firefox', version)]);
 writeFileSync(join('evidence', 'firefox-evidence.json'), JSON.stringify(firefox, null, 2) + '\n');
 
 const files = ['full.json', 'performance.json', 'firefox-evidence.json'];
+for (const target of Object.keys(desktopFloors)) {
+  const name = target + '-minimum.json';
+  verifyDesktopFloor(evidence(name), target, record);
+  files.push(name);
+}
 for (const mobile of [false, true]) {
   const name = mobile ? 'safari-mobile-evidence.json' : 'safari-evidence.json';
   const apple = evidence(name);

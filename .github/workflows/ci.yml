@@ -49,6 +49,34 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  desktop-minimum:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [chrome, edge]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: inputs-${{ github.run_attempt }}
+          path: .output/candidate
+      - run: bash tests/browser/chromium/setup-linux.sh ${{ matrix.target }}
+      - run: xvfb-run --auto-servernum node tests/browser/chromium/minimum.mjs ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evidence-${{ matrix.target }}-minimum-${{ github.run_attempt }}
+          path: .output/${{ matrix.target }}-minimum.json
+          if-no-files-found: error
+          retention-days: 14
+
   firefox:
     needs: test
     strategy:
@@ -122,7 +150,7 @@ jobs:
           retention-days: 14
 
   candidate:
-    needs: [test, firefox, safari]
+    needs: [test, desktop-minimum, firefox, safari]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
