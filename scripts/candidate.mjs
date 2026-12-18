@@ -7,17 +7,25 @@ export const listings = {
   chrome: 'bkehbcmkfalhkfofndlcnpnjdefdgjjp',
   edge: 'ghahgjdkejpbbdomfmbbikcdejlpnomf'
 };
-export const desktopFloors = {
+export const desktopBrowsers = {
   chrome: 'Google Chrome for Testing 128.0.6613.137',
-  edge: 'Microsoft Edge 128.0.2739.42'
+  edge: 'Microsoft Edge 128.0.2739.42',
+  'chrome-159': 'Google Chrome for Testing 159.0.8154.112',
+  'edge-159': 'Microsoft Edge 159.0.4402.55'
 };
 
-export function verifyDesktopFloor(report, target, record) {
-  assert.ok(Object.hasOwn(desktopFloors, target));
+export const desktopReport = (target) =>
+  target + (target.includes('-') ? '.json' : '-minimum.json');
+
+export function verifyDesktop(report, target, record) {
+  assert.ok(Object.hasOwn(desktopBrowsers, target));
   assert.equal(report.target, target);
-  assert.equal(report.browser, desktopFloors[target]);
+  assert.equal(report.browser, desktopBrowsers[target]);
   assert.equal(report.revision, record.revision);
-  assert.equal(report.sha256, record.sha256[filename(target, record.version)]);
+  const hash = record.sha256[filename(target.split('-')[0], record.version)];
+  assert.match(hash, /^[a-f0-9]{64}$/);
+  assert.equal(report.sha256, hash);
+  if (target.includes('-')) assert.equal(report.unpackedUpgrades, 2);
   assert.equal(report.fixture, 'synthetic');
   assert.equal(report.startupAndNavigation, 'passed');
 }
@@ -61,7 +69,7 @@ export function verify(
       'safari-evidence.json',
       'safari-mobile-evidence.json',
       'firefox-evidence.json',
-      ...Object.keys(desktopFloors).map((target) => target + '-minimum.json'),
+      ...Object.keys(desktopBrowsers).map(desktopReport),
       'full.json',
       'performance.json'
     );

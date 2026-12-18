@@ -22,6 +22,11 @@ test('unpacked 0.1.12 preferences and identity survive a same-path Chromium upgr
   let context: BrowserContext | undefined;
   const launch = () => chromium.launchPersistentContext(join(work, 'profile'), {
     headless: false,
+    ...(process.env.CLEANEDIN_BROWSER_INPUT && {
+      executablePath: process.env.CLEANEDIN_BROWSER_BINARY,
+      ignoreDefaultArgs: ['--disable-extensions'],
+      proxy: { server: 'http://127.0.0.1:1' }
+    }),
     // Only the temporary test profile, over Playwright's private pipe.
     args: ['--enable-unsafe-extension-debugging', '--disable-extensions-except=' + extension]
   });
@@ -89,7 +94,7 @@ test('unpacked 0.1.12 preferences and identity survive a same-path Chromium upgr
     // Install at the original path without uninstalling or clearing data.
     await popup.close();
     rmSync(extension, { recursive: true });
-    cpSync('dist', extension, { recursive: true });
+    cpSync(process.env.CLEANEDIN_BROWSER_INPUT || 'dist', extension, { recursive: true });
     console.log('Reloading the unpacked extension in place');
     const current = await install(context, 'popup.html');
     const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
