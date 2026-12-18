@@ -8,8 +8,8 @@ import { releaseNotes } from './release-preview.mjs';
 import { archive } from './web-archive.mjs';
 import {
   checksums,
-  desktopFloors,
-  verifyDesktopFloor,
+  desktopBrowsers,
+  verifyDesktop,
   filename,
   listings,
   targets,
@@ -125,12 +125,17 @@ test('desktop minimum reports must match the browser, source and tested ZIP', ()
   const hash = 'a'.repeat(64);
   const record = { version, revision, sha256: { [filename('edge', version)]: hash } };
   const report = {
-    target: 'edge', browser: desktopFloors.edge, revision, sha256: hash,
+    target: 'edge', browser: desktopBrowsers.edge, revision, sha256: hash,
     fixture: 'synthetic', startupAndNavigation: 'passed'
   };
-  verifyDesktopFloor(report, 'edge', record);
+  verifyDesktop(report, 'edge', record);
+  const target = 'edge-159';
+  const newer = { ...report, target, browser: desktopBrowsers[target], unpackedUpgrades: 2 };
+  verifyDesktop(newer, target, record);
+  for (const change of [{ unpackedUpgrades: 1 }, { browser: report.browser }, { sha256: undefined }])
+    assert.throws(() => verifyDesktop({ ...newer, ...change }, target, record));
   for (const change of [
-    { target: 'chrome' }, { browser: desktopFloors.chrome }, { revision: 'b'.repeat(40) },
+    { target: 'chrome' }, { browser: desktopBrowsers.chrome }, { revision: 'b'.repeat(40) },
     { sha256: 'b'.repeat(64) }, { startupAndNavigation: 'failed' }
-  ]) assert.throws(() => verifyDesktopFloor({ ...report, ...change }, 'edge', record));
+  ]) assert.throws(() => verifyDesktop({ ...report, ...change }, 'edge', record));
 });

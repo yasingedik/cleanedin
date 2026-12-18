@@ -86,18 +86,34 @@ function buildTestExtensionDir(allowLocalhost: boolean): {
 export async function launchExtensionSession({ allowLocalhost = true, mobile = false } = {}): Promise<ExtensionSession> {
   const { extensionPath, userDataDir, popupPath, cleanup } = buildTestExtensionDir(allowLocalhost);
 
-  const launch = () => chromium.launchPersistentContext(userDataDir, {
-    // Use full Chromium (extension support), without a desktop window's
-    // minimum width scaling the touch coordinates of a narrow viewport.
-    headless: mobile,
-    ...(process.env.CLEANEDIN_BROWSER_INPUT && {
-      executablePath: process.env.CLEANEDIN_BROWSER_BINARY,
-      // The tests fulfill every LinkedIn navigation from the local fixture.
-      proxy: { server: 'http://127.0.0.1:1' }
-    }),
-    ...(mobile && { channel: 'chromium', isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } }),
-    args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`]
-  });
+  const usePipe = process.env.CLEANEDIN_BROWSER_INPUT && process.env.CLEANEDIN_CDP === '1';
+  const launch = async () => {
+    const browserContext = await chromium.launchPersistentContext(userDataDir, {
+      // Use full Chromium (extension support), without a desktop window's
+      // minimum width scaling the touch coordinates of a narrow viewport.
+      headless: mobile,
+      ...(process.env.CLEANEDIN_BROWSER_INPUT && {
+        executablePath: process.env.CLEANEDIN_BROWSER_BINARY,
+        // The tests fulfill every LinkedIn navigation from the local fixture.
+        proxy: { server: 'http://127.0.0.1:1' }
+      }),
+      ...(mobile && { channel: 'chromium', isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } }),
+      args: usePipe ? ['--enable-unsafe-extension-debugging'] :
+        [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`]
+    });
+    if (usePipe) {
+      try {
+        const cdp = await browserContext.browser()!.newBrowserCDPSession();
+        await cdp.send('Extensions.loadUnpacked', { path: extensionPath });
+        await cdp.detach();
+      } catch (error) {
+        await browserContext.close();
+        cleanup();
+        throw error;
+      }
+    }
+    return browserContext;
+  };
 
   let context = await launch();
   let serviceWorker = context.serviceWorkers()[0];

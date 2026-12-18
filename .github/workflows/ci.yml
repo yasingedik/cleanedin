@@ -49,16 +49,36 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  desktop-minimum:
+  reproduce:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run build && npm run build:firefox && npm run build:safari
+      - run: npm run package:candidate
+      - uses: actions/download-artifact@v4
+        with:
+          name: inputs-${{ github.run_attempt }}
+          path: .ai/reference
+      - name: Compare all four ZIPs and build metadata with the first runner
+        run: node scripts/compare-builds.mjs
+
+  desktop:
     needs: test
     strategy:
       fail-fast: false
       matrix:
-        target: [chrome, edge]
+        target: [chrome, edge, chrome-159, edge-159]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
@@ -72,8 +92,8 @@ jobs:
       - run: xvfb-run --auto-servernum node tests/browser/chromium/minimum.mjs ${{ matrix.target }}
       - uses: actions/upload-artifact@v4
         with:
-          name: evidence-${{ matrix.target }}-minimum-${{ github.run_attempt }}
-          path: .output/${{ matrix.target }}-minimum.json
+          name: evidence-${{ matrix.target }}-${{ github.run_attempt }}
+          path: .output/${{ matrix.target }}*.json
           if-no-files-found: error
           retention-days: 14
 
@@ -150,7 +170,7 @@ jobs:
           retention-days: 14
 
   candidate:
-    needs: [test, desktop-minimum, firefox, safari]
+    needs: [test, desktop, reproduce, firefox, safari]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6

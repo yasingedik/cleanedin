@@ -19,6 +19,12 @@ version decision, final merge and store submissions.
    [desktop minimum jobs](local-browser-testing.md#chrome-and-edge-128) run
    startup and navigation against the unpacked archives. Verify the browser,
    source and digest in chrome-minimum.json and edge-minimum.json.
+   For Chrome for Testing 159 and Edge 159 inspect chrome-159.json and
+   edge-159.json too. Each runs two unpacked 0.1.12 upgrades in disposable
+   profiles with the same ZIP, including restart. Keep signed upgrades pending.
+   Refresh the pinned builds, hashes and matrix together when updating coverage.
+   The reproduce job requires matching ZIP bytes and candidate metadata
+   from a second clean checkout and dependency install.
    Firefox 128.0, ESR and stable each install the
    same checked unsigned ZIP on a synthetic feed. Both Apple jobs unpack the same
    Safari web ZIP and check embedded resources. No store credentials are used.
@@ -27,7 +33,7 @@ version decision, final merge and store submissions.
    with the candidate job summary. In that directory verify all files with
    `jq -r '.sha256 | to_entries[] | "\(.value)  \(.key)"' candidate.json | shasum -a 256 -c -`.
    Inspect the version, source SHA (PRs use the test merge), lock hash, run,
-   attempt, listings, full.json, performance.json and five platform reports.
+   attempt, listings, full.json, performance.json and seven platform reports.
    Reject missing/extra files, changed hashes, secrets or private data. Archive
    the reviewed bundle and digest before expiry. Rerun **all jobs** together;
    never combine attempts or relabel a different commit.
