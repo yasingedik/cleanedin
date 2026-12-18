@@ -19,12 +19,14 @@ test('popup and panel keep separate edits and the feed keeps filtering across wo
     const video = 'button[data-category="video"]';
     await expect(panel.locator(video)).toHaveText('Show');
     await expect(popup.locator(ad)).toHaveText('Hide');
-    // Exercise both edits concurrently and require an acknowledgement from each UI.
+    // The popup edit reveals an ad and can move the embedded panel mid-click.
+    // Use keyboard activation there so concurrent edits do not depend on pointer
+    // coordinates. Both views still have to acknowledge their own write.
     await Promise.all([
       expect(popup.locator('#status')).toHaveText('Saved'),
       expect(panel.locator('#status')).toHaveText('Saved'),
       popup.locator(ad).click(),
-      panel.locator(video).click()
+      panel.locator(video).press('Enter')
     ]);
     await expect(panel.locator(ad)).toHaveText('Show');
     await expect(popup.locator(video)).toHaveText('Hide');
