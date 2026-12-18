@@ -10,6 +10,8 @@ export function verifyFirefox(reports, sha256) {
     assert.equal(report.installedSmoke, 'passed');
     assert.equal(report.backupRestore, 'passed');
     assert.equal(report.invalidImportPreserved, 'passed');
+    assert.equal(report.toolbarEdit, 'passed');
+    assert.equal(report.permissionRecovery, 'passed');
     assert.equal(report.fixture, 'synthetic');
     assert.equal(report.sha256, sha256);
     assert.match(report.browserVersion, /^\d+\.\d+(\.\d+)?$/);

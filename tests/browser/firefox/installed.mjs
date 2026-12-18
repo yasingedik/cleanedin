@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
+import { checkRecovery } from './recovery.mjs';
 import { checkBackup } from './backup.mjs';
 import { feedSmoke } from '../feed-smoke.ts';
 import { launch, waitFor } from './driver.mjs';
@@ -96,13 +97,15 @@ async function exercise(driver, downloads) {
   console.log('Event page wake, embedded edit and persistence passed');
   await checkBackup(driver, { downloads, feed, popup: handle });
 
+  await checkRecovery(driver, { id, popup, feed, handle });
+
   // End the popup and feed lifecycles before deleting the WebDriver session.
   // Otherwise Firefox can reactivate the feed while tearing down its window.
   await focus(handle);
   await request('/window', undefined, 'DELETE');
   await focus(feed);
   const keyword = hidden('#post-unknown');
-  await check('restored filters after popup close', [ad, video, keyword].join(' && '));
+  await check('restored filters after popup close', [ad, '!(' + video + ')', keyword].join(' && '));
   await run("history.replaceState({}, '', '/jobs/')");
   await check(
     'feed cleanup after restore',
@@ -129,6 +132,7 @@ try {
   }
   const { browserVersion, platformName } = driver;
   writeFileSync(evidencePath, JSON.stringify({
+    toolbarEdit: 'passed', permissionRecovery: 'passed',
     target, release, id, browserVersion, platformName, sha256, fixture: 'synthetic',
     installedSmoke: 'passed', backupRestore: 'passed', invalidImportPreserved: 'passed'
   }, null, 2) + '\n');

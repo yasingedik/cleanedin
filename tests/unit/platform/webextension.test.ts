@@ -145,3 +145,38 @@ it('tolerates only an already destroyed Firefox event during disposal', () => {
   stop();
   expect(remove).toHaveBeenCalledTimes(2);
 });
+
+it('recovers Safari local settings and subscriptions after a denied write and restart', async () => {
+  vi.stubEnv('BROWSER', 'safari');
+  const syncRead = vi.spyOn(fakeBrowser.storage.sync, 'get');
+  const syncWrite = vi.spyOn(fakeBrowser.storage.sync, 'set');
+  const reopen = () => createSettingsStorage(createWebExtension(fakeBrowser).storage);
+  const first = reopen();
+  await first.initializeStorageDefaults();
+  const saved = { enabled: false, excludeKeywords: ['sample'] };
+  await first.applyPatch(saved);
+  const backup = await first.exportSettings();
+  const old = vi.fn();
+  const errors = vi.fn();
+  const watch = first.watchSettings(old, errors);
+  await watch.ready;
+  watch.dispose();
+  vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValueOnce(new Error('denied'));
+  await expect(first.applyPatch({ enabled: true, excludeKeywords: [] })).rejects.toThrow('storage.local.set');
+  const next = reopen();
+  const current = vi.fn();
+  const resumed = next.watchSettings(current, errors);
+  await resumed.ready;
+  expect(current).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(saved));
+  await next.applyPatch({ enabled: true, excludeKeywords: [] });
+  await vi.waitFor(() => expect(current).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: true })));
+  await next.importSettings(backup);
+  await vi.waitFor(() => expect(current).toHaveBeenLastCalledWith(expect.objectContaining(saved)));
+  expect(await reopen().getSettings()).toMatchObject(saved);
+  resumed.dispose();
+  expect(old).toHaveBeenCalledTimes(1);
+  expect(errors).not.toHaveBeenCalled();
+  expect(fakeBrowser.storage.onChanged.hasListeners()).toBe(false);
+  expect(syncRead).not.toHaveBeenCalled();
+  expect(syncWrite).not.toHaveBeenCalled();
+});

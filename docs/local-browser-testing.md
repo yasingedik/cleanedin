@@ -121,7 +121,8 @@ version validation are distinct. Firefox Android and iOS are outside this target
    Run `npm run test:firefox` after building. This uses a fresh headless
    profile, a loopback fixture proxy and an ephemeral test certificate.
    The driver installs the unmodified archive and uses privileged Firefox
-   inspection only to locate the popup and stop/check the event page. The
+   automation to locate the popup, stop/check the event page, pin and open
+   the toolbar action and restore fixture access in the test profile. The
    popup document opens in a tab. The embedded frame runs inside the feed.
    Neither a real account nor a live LinkedIn connection is used.
 4. The backup test uses the popup file input with WebDriver and clicks Export.
@@ -131,7 +132,11 @@ version validation are distinct. Firefox Android and iOS are outside this target
    rejecting a newer schema. This tests the file input, not the native picker.
    Temporary files are removed after Firefox exits. Only the outcomes and
    browser/archive metadata go to `.output/firefox-evidence.json`.
-5. The driver closes the popup tab, checks the restored filters on the feed,
+5. The test opens the actual toolbar panel and edits its video rule via
+   the popup view. It checks the feed and saved value, revokes LinkedIn access
+   with the permissions API, reloads to verify no injection and restores only
+   the original origin. A second reload must show one panel and the saved filters.
+6. The driver closes the popup tab, checks the restored filters on the feed,
    returns to Jobs and verifies that hidden posts are visible and the panel
    and badges are gone. Extension script errors and timeout warnings through
    shutdown fail the test, even if earlier assertions passed.
@@ -147,7 +152,7 @@ Use a disposable, isolated test environment for the old browser.
 The three reports in the candidate's `firefox-evidence.json` are keyed by
 `minimum`, `esr` and `stable`. Compare each release, runtime version and ZIP
 digest. These checks cover a temporary install and event page restart. Browser
-restart with a signed add-on and the actual toolbar popup still need manual tests.
+restart with a signed add-on, native consent UI and live use still need manual tests.
 
 ### Live acceptance record for #32 (pending)
 
