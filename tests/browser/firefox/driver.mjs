@@ -3,6 +3,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createInterface } from 'node:readline';
 import { once } from 'node:events';
 
+export function extensionScriptFailed(line) {
+  return line.includes('JavaScript error: moz-extension://') ||
+    (line.includes('JavaScript warning: moz-extension://') && line.includes('Script terminated by timeout'));
+}
+
 export async function waitFor(label, probe, timeout = 15000) {
   const end = Date.now() + timeout;
   do {
@@ -23,7 +28,7 @@ export async function launch(port, downloadDir) {
   for (const stream of [proc.stdout, proc.stderr]) {
     createInterface({ input: stream }).on('line', (line) => {
       if (stream === proc.stderr) console.error(line);
-      if (line.includes('JavaScript error: moz-extension://')) {
+      if (extensionScriptFailed(line)) {
         extensionError = true;
         if (stream === proc.stdout) console.error(line);
       }
@@ -49,7 +54,7 @@ export async function launch(port, downloadDir) {
       proc.kill();
       await closed;
     }
-    if (extensionError) throw new Error('Firefox reported an extension JavaScript error');
+    if (extensionError) throw new Error('Firefox reported an extension JavaScript error or timeout');
   }
   try {
     proc.stdout.setEncoding('utf8');

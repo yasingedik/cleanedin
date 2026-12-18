@@ -95,8 +95,9 @@ version validation are distinct. Firefox Android and iOS are outside this target
    `cleanedin@yasingedik.github.io`. Allow access to www.linkedin.com in
    the extension permissions if needed. Reload existing tabs after install.
    The temporary install ends on browser exit. This is not a signed release.
-3. For automation use current desktop Firefox, geckodriver 0.36+ supporting
+3. For automation use current desktop Firefox, geckodriver 0.37.1 with
    --allow-system-access, and OpenSSL on PATH (CI: ubuntu-24.04).
+   With Firefox 162.0.1, geckodriver 0.36.0 failed to enter the browser context.
    Run `npm run test:firefox` after building. This uses a fresh headless
    profile, a loopback fixture proxy and an ephemeral test certificate.
    The driver installs the unmodified archive and uses privileged Firefox
@@ -110,6 +111,10 @@ version validation are distinct. Firefox Android and iOS are outside this target
    rejecting a newer schema. This tests the file input, not the native picker.
    Temporary files are removed after Firefox exits. Only the outcomes and
    browser/archive metadata go to `.output/firefox-evidence.json`.
+5. The driver closes the popup tab, checks the restored filters on the feed,
+   returns to Jobs and verifies that hidden posts are visible and the panel
+   and badges are gone. Extension script errors and timeout warnings through
+   shutdown fail the test, even if earlier assertions passed.
 
 CI exercises three Mozilla Linux builds against the same candidate ZIP.
 The minimum is 128.0. ESR and stable resolve separately from Mozilla product

@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
+import { extensionScriptFailed } from '../tests/browser/firefox/driver.mjs';
 import {
   checkPlan,
   main,
@@ -17,6 +18,15 @@ import {
   runPlan,
   snapshot
 } from './ai-harness.mjs';
+
+test('Firefox reports extension script errors and timeouts even when logged as warnings', () => {
+  const script = 'moz-extension://example/content-scripts/content.js, line 1: ';
+  const timeout = 'Script terminated by timeout at:';
+  assert.ok(extensionScriptFailed('JavaScript error: ' + script + 'TypeError'));
+  assert.ok(extensionScriptFailed('JavaScript warning: ' + script + timeout));
+  assert.ok(!extensionScriptFailed('JavaScript warning: ' + script + 'Other warning'));
+  assert.ok(!extensionScriptFailed('JavaScript warning: chrome://global/controls.js, line 1: ' + timeout));
+});
 
 test('invalid flags fail rather than silently selecting less validation', () => {
   for (const args of [

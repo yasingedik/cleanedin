@@ -95,6 +95,20 @@ async function exercise(driver, downloads) {
   await check('reloaded feed retains both rules', video + ' && ' + ad);
   console.log('Event page wake, embedded edit and persistence passed');
   await checkBackup(driver, { downloads, feed, popup: handle });
+
+  // End the popup and feed lifecycles before deleting the WebDriver session.
+  // Otherwise Firefox can reactivate the feed while tearing down its window.
+  await focus(handle);
+  await request('/window', undefined, 'DELETE');
+  await focus(feed);
+  const keyword = hidden('#post-unknown');
+  await check('restored filters after popup close', [ad, video, keyword].join(' && '));
+  await run("history.replaceState({}, '', '/jobs/')");
+  await check(
+    'feed cleanup after restore',
+    '!' + panel + " && !document.querySelector('.cleanedin-badge') && !(" + [ad, video, keyword].join(' || ') + ')'
+  );
+  console.log('Popup close, feed resume and removal of restored effects passed');
 }
 
 const target = process.env.FIREFOX_TARGET;

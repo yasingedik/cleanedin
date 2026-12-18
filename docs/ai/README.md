@@ -163,4 +163,4 @@ the renderer heap, DOM and listeners after garbage collection. Read
 (posts = 0) is off route with the fixture still present. Counts cover the
 renderer, not only the extension. Heap and elapsed time are observations,
 not benchmarks for real devices. Installed Firefox fails on extension script
-errors through browser shutdown, before writing success evidence.
+errors and timeout warnings through browser shutdown, before writing success evidence.

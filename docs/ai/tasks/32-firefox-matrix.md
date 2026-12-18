@@ -27,7 +27,12 @@ Incorporate the existing backup branch at e82b57f. Require a downloaded backup
 round trip and preservation after an invalid import on each version. See
 [backup scenarios](32-firefox-backup.md). No profile or backup files in evidence.
 
-Node 24.24.0 context, doctor, and all 17 quick checks passed before integrating
-the backup checks. See [PR #65](https://github.com/yasingedik/cleanedin/pull/65)
+On 60aa1d7 the ESR and stable drivers could report extension script timeouts
+when Firefox quit with the popup tab selected. Reproduced with geckodriver
+0.37.1 on Linux. Close the popup tab, check the restored feed, then navigate
+to Jobs and verify cleanup before ending the session. Fail on extension
+timeouts through driver shutdown. No change to the extension or permissions.
+
+Node 24.24.0 context, doctor and all 17 quick checks passed on 60aa1d7. See [PR #65](https://github.com/yasingedik/cleanedin/pull/65)
 for the final source, CI runs and version results against develop/modular-extension.
 Keep the live matrix, enabled Safari, signed upgrades and distribution open.
