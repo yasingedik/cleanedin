@@ -87,6 +87,7 @@ export async function launchExtensionSession({ allowLocalhost = true, mobile = f
   const { extensionPath, userDataDir, popupPath, cleanup } = buildTestExtensionDir(allowLocalhost);
 
   const usePipe = process.env.CLEANEDIN_BROWSER_INPUT && process.env.CLEANEDIN_CDP === '1';
+  let loadedId: string | undefined;
   const launch = async () => {
     const browserContext = await chromium.launchPersistentContext(userDataDir, {
       // Use full Chromium (extension support), without a desktop window's
@@ -98,13 +99,17 @@ export async function launchExtensionSession({ allowLocalhost = true, mobile = f
         proxy: { server: 'http://127.0.0.1:1' }
       }),
       ...(mobile && { channel: 'chromium', isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } }),
+      ...(usePipe && { ignoreDefaultArgs: ['--disable-extensions'] }),
       args: usePipe ? ['--enable-unsafe-extension-debugging'] :
         [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`]
     });
     if (usePipe) {
       try {
+        console.log('Installing candidate in', browserContext.browser()?.version());
         const cdp = await browserContext.browser()!.newBrowserCDPSession();
-        await cdp.send('Extensions.loadUnpacked', { path: extensionPath });
+        const { id } = await cdp.send('Extensions.loadUnpacked', { path: extensionPath });
+        loadedId = id;
+        console.log('Loaded unpacked candidate', id);
         await cdp.detach();
       } catch (error) {
         await browserContext.close();
@@ -116,12 +121,22 @@ export async function launchExtensionSession({ allowLocalhost = true, mobile = f
   };
 
   let context = await launch();
-  let serviceWorker = context.serviceWorkers()[0];
-  if (!serviceWorker) {
-    serviceWorker = await context.waitForEvent('serviceworker');
+  // Other browser components can have workers too. Match the tested writer.
+  const writer = (worker: { url(): string }) => {
+    const url = new URL(worker.url());
+    return url.protocol === 'chrome-extension:' && url.pathname === '/settings-worker.js' &&
+      (!loadedId || url.host === loadedId);
+  };
+  let extensionId: string;
+  try {
+    const serviceWorker = context.serviceWorkers().find(writer) ??
+      await context.waitForEvent('serviceworker', { predicate: writer, timeout: 15000 });
+    extensionId = new URL(serviceWorker.url()).host;
+  } catch (error) {
+    await context.close();
+    cleanup();
+    throw error;
   }
-
-  const extensionId = new URL(serviceWorker.url()).host;
 
   return {
     get context() { return context; },

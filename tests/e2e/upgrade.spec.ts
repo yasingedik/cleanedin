@@ -24,6 +24,7 @@ test('unpacked 0.1.12 preferences and identity survive a same-path Chromium upgr
     headless: false,
     ...(process.env.CLEANEDIN_BROWSER_INPUT && {
       executablePath: process.env.CLEANEDIN_BROWSER_BINARY,
+      ignoreDefaultArgs: ['--disable-extensions'],
       proxy: { server: 'http://127.0.0.1:1' }
     }),
     // Only the temporary test profile, over Playwright's private pipe.

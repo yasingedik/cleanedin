@@ -18,4 +18,4 @@ The full suite, Firefox and native Apple jobs remain required. Compare all four 
 
 ## Validation and handoff
 
-Run npm run ai:check with Node 24. Linux desktop execution requires the CI Xvfb runners. No signed store install or promotion is covered. See the PR checks against develop/modular-extension for full results. Keep the issues open until all manual gates have evidence.
+The Node 24 quick profile passed. [Initial CI](https://github.com/yasingedik/cleanedin/actions/runs/50225907694) matched all four ZIPs on a second runner. Both 128 tests passed before a wildcard missed their reports. Both newer browsers timed out. Use the exact report output, omit the Playwright flag disabling extensions on the CDP installs and check the candidate writer by ID with a bounded wait. Linux desktop execution requires the CI Xvfb runners. No signed store install or promotion is covered. See the PR checks against develop/modular-extension for full results. Keep the issues open until all manual gates have evidence.

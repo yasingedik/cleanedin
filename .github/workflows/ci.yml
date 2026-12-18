@@ -89,11 +89,12 @@ jobs:
           name: inputs-${{ github.run_attempt }}
           path: .output/candidate
       - run: bash tests/browser/chromium/setup-linux.sh ${{ matrix.target }}
-      - run: xvfb-run --auto-servernum node tests/browser/chromium/minimum.mjs ${{ matrix.target }}
+      - id: smoke
+        run: xvfb-run --auto-servernum node tests/browser/chromium/minimum.mjs ${{ matrix.target }}
       - uses: actions/upload-artifact@v4
         with:
           name: evidence-${{ matrix.target }}-${{ github.run_attempt }}
-          path: .output/${{ matrix.target }}*.json
+          path: ${{ steps.smoke.outputs.report }}
           if-no-files-found: error
           retention-days: 14
 
