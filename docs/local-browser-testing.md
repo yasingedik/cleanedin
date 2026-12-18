@@ -98,10 +98,23 @@ after SHA-256 verification and never installs a system package. Use a fresh
 checkout if the current revision differs from the one in the bundle.
 
 Chrome for Testing 128.0.6613.137 and Edge 128.0.2739.42 exercise unpacked
-extensions. Record live, current branded browser and signed upgrade results
-separately.
+extensions. For Chrome for Testing 159.0.8154.112 or Edge 159.0.4402.55,
+use the corresponding binary and pass `chrome-159` or `edge-159`. Both jobs
+also run the unpacked upgrade twice. The checkout needs the pinned 0.1.12
+commit in its Git history. Check that the old popup downloads a backup and
+the new popup restores filters after restart. The export must omit the
+panel position, and local storage must retain it. Record signed updates
+and live results separately.
 
 ## Firefox desktop MV3 candidate
+
+For optional local store validation, run
+`addons-linter --output json .output/cleanedin-firefox.zip` after building.
+Version 10.18.0 reported two minimum version warnings for
+`data_collection_permissions`. [Mozilla's declaration](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/)
+applies from desktop 140 and Android 142. Keep the explicit declaration of
+no collection for new submissions. Check actual desktop 128 behavior in
+the install job. Android is outside this release.
 
 Target Firefox 128 and later on desktop. The floor is a compatibility target;
 check the PR for the exact tested version. Current stable, ESR and minimum

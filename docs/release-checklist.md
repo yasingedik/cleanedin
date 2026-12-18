@@ -21,7 +21,8 @@ version decision, final merge and store submissions.
    source and digest in chrome-minimum.json and edge-minimum.json.
    For Chrome for Testing 159 and Edge 159 inspect chrome-159.json and
    edge-159.json too. Each runs two unpacked 0.1.12 upgrades in disposable
-   profiles with the same ZIP, including restart. Keep signed upgrades pending.
+   profiles with the same ZIP. Verify the restart and legacy backup checks
+   in the job log. Keep signed upgrades pending.
    Refresh the pinned builds, hashes and matrix together when updating coverage.
    The reproduce job requires matching ZIP bytes and candidate metadata
    from a second clean checkout and dependency install.
@@ -70,9 +71,9 @@ claims of verified support. No mobile Chrome, Firefox or native LinkedIn app.
 
 | Target | Automated evidence per run | Still required |
 | --- | --- | --- |
-| Chrome 128 and current | Chrome for Testing 128 startup and navigation, Chromium worker restart and persistence | Branded builds, current store upgrade, live site |
-| Edge 128 and current | Edge 128 startup and navigation | Current Edge, current store upgrade, live site |
-| Firefox 128, current ESR and stable | Three temporary installs, popup document, event page wake, saved change, downloaded backup restore and invalid import rejection | [Firefox checks](local-browser-testing.md#firefox-desktop-mv3-candidate), signed install/update and live site |
+| Chrome 128 and current | Chrome for Testing 128 and 159 startup and navigation, 159 unpacked upgrades and legacy backup restore, Chromium worker restart | Branded builds, current store upgrade, live site |
+| Edge 128 and current | Edge 128 and 159 startup and navigation, 159 unpacked upgrades and legacy backup restore | Current store upgrade, live site |
+| Firefox 128, current ESR and stable | Three temporary installs, toolbar edit, access recovery, event page wake, saved change, downloaded backup restore and invalid import rejection | [Firefox checks](local-browser-testing.md#firefox-desktop-mv3-candidate), signed install/update and live site |
 | Safari 18 on macOS 15 and current | Xcode host and PluginKit registration | [Enable and test](../distribution/safari/README.md), signed install/update and live site |
 | Safari iOS 18 and current | iPhone simulator install and launch | [Mobile checks](../distribution/safari/mobile.md), enabled device, rotation, resume, site access and live site |
 | Safari iPadOS 18 and current | iPad simulator install and launch | Same checks on iPad, split view and keyboard |
@@ -88,8 +89,10 @@ claims of verified support. No mobile Chrome, Firefox or native LinkedIn app.
   through the same signed channel without uninstalling. Compare ID, permissions,
   stored values, visible decisions and backup round trip before and after restart.
   The installed Chromium test rebuilds the pinned 0.1.12 source and replaces
-  its unpacked files in the same profile. This exercises persisted rules and
-  identity but cannot establish store signing or branded browser behavior. For a new listing record first
+  its unpacked files in the same profile. It imports a real 0.1.12 backup
+  after restart and verifies filtering, saved values, the new export and
+  migrated geometry. Store signing and identity still require separate checks.
+  For a new listing record first
   install separately and test update with two signed builds when available.
 - Schema 6 and legacy keys are retained. Migration writes replacements before
   removing old data. Private lists and geometry remain local; other preferences
