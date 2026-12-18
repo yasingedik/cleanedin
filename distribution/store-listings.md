@@ -66,3 +66,18 @@ Download a feed report with counts and timings if filtering looks incomplete.
   reveal a hidden post and reload. No separate CleanedIn sign-in is needed.
   LinkedIn markup varies. Missing categories on a particular feed do not
   establish successful detection.
+
+## Prepare the review kit
+
+After a clean Node 24 quick check, run `npm run preview:release`, then
+`node --test scripts/review-kit.test.mjs` and `node scripts/review-kit.mjs`
+on Linux with Git, unzip and access to the npm registry. The last command
+rebuilds from a temporary extraction of the tracked reviewer source and
+fails on a Firefox ZIP hash mismatch. See [build instructions](../BUILD-FIREFOX.md).
+
+CI adds `--complete` after candidate assembly. In the release-preview
+artifact, compare the files under kit/ to the job summary hashes. Read
+readiness.md alongside the candidate. The four JSON files are separate
+listing drafts and privacy answers for manual review. They contain no
+publishing credentials. The Safari ZIP is only a web input. The Firefox
+source ZIP is for reviewers and must stay separate from the install ZIP.
